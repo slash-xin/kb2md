@@ -1,162 +1,84 @@
-# KB Confluence 页面转 Markdown 工具
+# kb2md
 
-将 Confluence（KB）页面导出为本地 Markdown 文件，并自动下载附件与图片，方便离线阅读、归档和二次编辑。
+将 Confluence 页面导出为本地 Markdown 文件，并自动下载附件与图片，支持子页面批量导出。
 
-## 1. 功能说明
-
-- 按页面 ID 导出为 `.md`
-- 自动下载页面附件到同级目录
-- 处理常见 Confluence 内容：
-  - drawio 宏
-  - 图片宏和 URL 图片
-  - 用户标签、时间标签、任务列表
-  - 复杂表格（含 `rowspan/colspan`）
-- 下载失败时自动生成占位符，避免导出中断
-
-## 2. 运行环境
-
-- macOS / Linux / Windows
-- Python 3.10 及以上
-- 可访问 Confluence 的网络环境
-- 一个可用的 Confluence Token（推荐 Personal Access Token）
-
-## 3. 安装步骤（一步步）
-
-### 第一步：进入项目目录
+## 安装
 
 ```bash
-cd /Users/xinyan/Work/MCPServer/download-kb
+pip install kb2md
 ```
 
-### 第二步：创建虚拟环境
+## 快速开始
+
+### 1. 配置默认 URL（可选，推荐）
 
 ```bash
-python3 -m venv .venv
+kb2md --set-default-url https://kb.cvte.com
 ```
 
-### 第三步：激活虚拟环境
-
-macOS / Linux:
+### 2. 导出单个页面
 
 ```bash
-source .venv/bin/activate
+# 使用 page ID
+kb2md 514437503 --token "你的Token"
+
+# 或使用完整 URL
+kb2md https://kb.cvte.com/pages/viewpage.action?pageId=514437503 --token "你的Token"
 ```
 
-Windows (PowerShell):
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
-
-### 第四步：安装依赖
+### 3. 导出子页面
 
 ```bash
-pip install -r requirements.txt
+# 只导出直接子页面
+kb2md --subpage 514437503 --token "你的Token"
+
+# 递归导出所有子页面
+kb2md --all-subpage 514437503 --token "你的Token"
 ```
 
-### 第五步：配置环境变量
+## 命令行参数
 
-macOS / Linux:
+| 参数 | 说明 |
+|------|------|
+| `page_ref` | 页面 ID 或 Confluence URL |
+| `--url` | Confluence base URL（临时覆盖默认值） |
+| `--token` | Confluence Personal Access Token |
+| `--output-dir` | 输出目录，默认 `./output` |
+| `--subpage` | 下载直接子页面 |
+| `--all-subpage` | 递归下载所有子页面 |
+| `--no-chrome-cookies` | 禁用 Chrome Cookie 下载附件 |
+| `--set-default-url` | 设置默认 Confluence URL |
+| `--get-default-url` | 查看当前默认 URL |
+| `--verbose` | 开启详细日志 |
+| `--version` | 显示版本 |
 
-```bash
-export CONFLUENCE_URL="https://kb.cvte.com/"
-export CONFLUENCE_TOKEN="你的Token"
-```
-
-Windows (PowerShell):
-
-```powershell
-$env:CONFLUENCE_URL="https://kb.cvte.com/"
-$env:CONFLUENCE_TOKEN="你的Token"
-```
-
-## 4. 使用方法
-
-### 基础用法
-
-```bash
-python3 download_kb.py 140241056
-```
-
-说明：
-- `140241056` 是页面 ID
-- 默认输出目录为 `./output`
-
-### 指定输出目录
-
-```bash
-python3 download_kb.py 140241056 --output-dir ./kb_export
-```
-
-### 不使用 Chrome Cookies
-
-```bash
-python3 download_kb.py 140241056 --no-chrome-cookies
-```
-
-### 开启详细日志
-
-```bash
-python3 download_kb.py 140241056 --verbose
-```
-
-### 不用环境变量，直接命令行传参
-
-```bash
-python3 download_kb.py 140241056 \
-  --url "https://kb.cvte.com/" \
-  --token "你的Token"
-```
-
-## 5. 输出结构
-
-执行后会在输出目录生成类似结构：
+## 输出结构
 
 ```text
 output/
-  页面标题[140241056].md
-  140241056_attach/
-    image1.png
-    diagram.drawio
-    diagram.png
-    ...
+├── 页面标题[514437503].md
+└── 514437503_page/
+    ├── 子页面标题[childId].md
+    ├── childId_attach/
+    │   └── ...
+    └── childId_page/
+        └── ...
 ```
 
-## 6. 常见问题
+## 环境变量
 
-### 1) 提示缺少 URL 或 Token
+- `CONFLUENCE_URL`: 默认 Confluence URL
+- `CONFLUENCE_TOKEN`: 默认 Token
 
-请确认已设置以下环境变量，或在命令行用 `--url`、`--token` 显式传入：
+## 开发
 
-- `CONFLUENCE_URL`
-- `CONFLUENCE_TOKEN`
+```bash
+pip install -e ".[dev]"
+pytest --cov=kb2md --cov-report=term-missing
+```
 
-### 2) 附件下载失败
+## 安全提示
 
-可能原因：
-- Token 权限不足
-- 页面/附件权限受限
-- 本地未登录可用的 Chrome 会话
-
-可尝试：
-- 确认账号有页面和附件访问权限
-- 使用 `--no-chrome-cookies` 切换下载策略
-- 检查网络代理和内网访问
-
-### 3) 导出的表格样式和 Confluence 不完全一致
-
-Markdown 对复杂表格表达能力有限。工具会尽量展开合并单元格；嵌套表格会保留为简化 HTML。
-
-## 7. 安全建议
-
-- 不要把 Token 写死在代码里
-- 不要把包含 Token 的命令历史提交到代码仓库
-- 推荐通过环境变量注入凭据
-
-## 8. 团队分享建议
-
-建议团队统一以下规范：
-
-1. 每个人本地通过环境变量配置 Token
-2. 所有导出文件放在各自目录（如 `./output/<用户名>/`）
-3. 不提交导出产物和敏感配置到仓库（可新增 `.gitignore`）
+- 不要把 Token 写死在代码或命令历史中
+- 推荐通过环境变量注入 Token
+- 配置文件 `~/.kb2md/config.json` 仅保存 URL，不保存 Token
