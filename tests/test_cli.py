@@ -365,3 +365,74 @@ def test_main_missing_token(tmp_path, monkeypatch):
 
     with patch.object(sys, "argv", ["kb2md", "123", "--url", "https://kb.cvte.com"]):
         assert main() == 1
+
+
+@patch("kb2md.cli.Path.mkdir")
+@patch("kb2md.cli.ConfluenceToMarkdown")
+def test_main_output_dir_mkdir_mocked_failure_logs_error(
+    mock_converter, mock_mkdir, tmp_path, monkeypatch, caplog
+):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    mock_mkdir.side_effect = PermissionError("permission denied")
+
+    output_dir = tmp_path / "out"
+    with (
+        caplog.at_level("ERROR", logger="kb2md.cli"),
+        patch.object(
+            sys,
+            "argv",
+            [
+                "kb2md",
+                "123",
+                "--url",
+                "https://kb.cvte.com",
+                "--token",
+                "tok",
+                "--output-dir",
+                str(output_dir),
+            ],
+        ),
+    ):
+        assert main() == 1
+
+    assert "Conversion failed" in caplog.text
+    assert "permission denied" in caplog.text
+
+
+@patch("kb2md.cli.ConfluenceToMarkdown")
+def test_main_converter_constructor_failure_logs_error(
+    mock_converter, tmp_path, monkeypatch, caplog
+):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    mock_converter.side_effect = RuntimeError("constructor failed")
+
+    output_dir = tmp_path / "out"
+    with (
+        caplog.at_level("ERROR", logger="kb2md.cli"),
+        patch.object(
+            sys,
+            "argv",
+            [
+                "kb2md",
+                "123",
+                "--url",
+                "https://kb.cvte.com",
+                "--token",
+                "tok",
+                "--output-dir",
+                str(output_dir),
+            ],
+        ),
+    ):
+        assert main() == 1
+
+    assert "Conversion failed" in caplog.text
+    assert "constructor failed" in caplog.text
