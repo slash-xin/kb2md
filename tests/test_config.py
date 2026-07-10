@@ -54,6 +54,20 @@ def test_config_file_has_restrictive_permissions(temp_config_dir: Path) -> None:
     assert file_mode & 0o777 == 0o600
 
 
+def test_config_file_permissions_fixed_on_existing_file(temp_config_dir: Path) -> None:
+    # Create a file with loose permissions, then save token and verify it is tightened.
+    config.CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    config.CONFIG_FILE.write_text('{"default_url": "https://example.com"}', encoding="utf-8")
+    config.CONFIG_FILE.chmod(0o644)
+
+    config.set_default_token("secret-token")
+
+    file_mode = config.CONFIG_FILE.stat().st_mode
+    assert file_mode & 0o777 == 0o600
+    assert config.get_default_url() == "https://example.com"
+    assert config.get_default_token() == "secret-token"
+
+
 def test_get_default_url_with_invalid_json(
     temp_config_dir: Path, caplog: pytest.LogCaptureFixture
 ) -> None:

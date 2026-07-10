@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import stat
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -30,16 +31,25 @@ def _load_config() -> dict[str, Any]:
 def _atomic_write(path: Path, content: str, mode: int) -> None:
     """Write ``content`` to ``path`` atomically with the given permissions.
 
-    The file is created with ``mode`` so it is never world-readable, even
-    transiently. The containing directory is also restricted to the owner.
+    Writes to a temporary file in the same directory with ``mode``, then
+    atomically replaces ``path``. This ensures the file is never world-readable,
+    even transiently, and that readers always see a complete file.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     path.parent.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
 
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
-    fd = os.open(path, flags, mode)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(content)
+    tmp_path = path.with_suffix(".tmp")
+    fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(content)
+        os.replace(tmp_path, path)
+        # Ensure final permissions are restrictive even if replace preserved old ones.
+        path.chmod(mode)
+    except Exception:
+        with suppress(OSError):
+            tmp_path.unlink()
+        raise
 
 
 def _save_config(data: dict[str, Any]) -> None:

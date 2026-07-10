@@ -327,6 +327,54 @@ def test_main_set_default_token_with_page_ref(tmp_path, monkeypatch, caplog):
     assert "Config commands cannot be used with a page reference" in caplog.text
 
 
+def test_main_set_default_token_empty(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    with (
+        caplog.at_level("ERROR", logger="kb2md.cli"),
+        patch.object(sys, "argv", ["kb2md", "--set-default-token", ""]),
+    ):
+        assert main() == 1
+
+    assert "non-empty token" in caplog.text
+
+
+@patch("kb2md.cli.ConfluenceToMarkdown")
+def test_main_uses_env_token(mock_converter, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+    monkeypatch.setenv("CONFLUENCE_TOKEN", "env-token")
+
+    from kb2md.cli import main
+
+    mock_converter_instance = mock_converter.return_value
+    mock_converter_instance.confluence_to_markdown.return_value = tmp_path / "page[123].md"
+
+    output_dir = tmp_path / "out"
+    with patch.object(
+        sys,
+        "argv",
+        [
+            "kb2md",
+            "123",
+            "--url",
+            "https://kb.cvte.com",
+            "--output-dir",
+            str(output_dir),
+        ],
+    ):
+        assert main() == 0
+
+    mock_converter.assert_called_once_with(
+        confluence_url="https://kb.cvte.com",
+        token="env-token",
+        use_chrome_cookies=True,
+    )
+
+
 def test_main_mutually_exclusive_subpage_flags(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
     monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)

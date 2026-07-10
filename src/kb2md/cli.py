@@ -31,7 +31,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--token",
-        default=os.getenv("CONFLUENCE_TOKEN"),
         help="Confluence token/PAT (or set CONFLUENCE_TOKEN, or use --set-default-token)",
     )
     parser.add_argument(
@@ -87,8 +86,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _handle_default_config_args(args: argparse.Namespace) -> int | None:
     """Handle config commands; return exit code or None."""
-    config_commands = [args.set_default_url, args.set_default_token, args.get_default_url]
-    if not any(config_commands):
+    has_config_command = (
+        args.set_default_url is not None
+        or args.set_default_token is not None
+        or args.get_default_url
+    )
+    if not has_config_command:
         return None
 
     if args.page_ref:
@@ -99,7 +102,10 @@ def _handle_default_config_args(args: argparse.Namespace) -> int | None:
         config.set_default_url(args.set_default_url)
         print(f"Default URL set to: {config.get_default_url()}")
 
-    if args.set_default_token:
+    if args.set_default_token is not None:
+        if not args.set_default_token:
+            LOGGER.error("--set-default-token requires a non-empty token.")
+            return 1
         config.set_default_token(args.set_default_token)
         print("Default token saved.")
 
@@ -201,7 +207,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return resolved
     confluence_url, page_id = resolved
 
-    token = config.resolve_token(args.token, None)
+    token = config.resolve_token(args.token, os.getenv("CONFLUENCE_TOKEN"))
     if not token:
         LOGGER.error(
             "Missing Confluence token. Use --token, set CONFLUENCE_TOKEN, "
