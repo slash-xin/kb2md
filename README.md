@@ -81,7 +81,20 @@ output/
 
 Confluence 的附件下载接口无法通过 PAT/Token 直接下载，需要借助浏览器中已登录会话的 Cookie。
 
-- **macOS**：`kb2md` 通过 `pycookiecheat` 自动读取 Chrome 中的 Cookie（每次运行会弹出系统授权对话框；可选择“始终允许”避免重复提示）。
+- **macOS**：`kb2md` 通过 `pycookiecheat` 自动读取 Chrome 中的 Cookie，使用时需满足以下条件：
+  1. 使用 **Chrome 浏览器**。
+  2. 浏览器中**已登录 Confluence 知识库系统**。
+
+  首次下载时会弹出系统提示对话框：
+
+  > Python 想要使用您存储在钥匙串的“Chrome Safe Storage”中的机密信息。
+
+  此时需要输入当前电脑用户的登录密码进行确认：
+  - 如果选择“**允许**”，则每次运行 `kb2md` 时都会再次弹出该对话框。
+  - 建议选择“**始终允许**”，后续使用时便不会再提示。
+
+  ![macOS 钥匙串授权对话框](resource/image_20260710191357.png)
+
   - `pycookiecheat` 项目地址：https://github.com/n8henrie/pycookiecheat
 - **Windows**：`pycookiecheat` 不支持 Windows，因此必须手动提供 Cookie：
   1. 在浏览器中登录 Confluence。
