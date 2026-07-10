@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import stat
+import uuid
 from contextlib import suppress
 from pathlib import Path
 from typing import Any
@@ -38,7 +39,7 @@ def _atomic_write(path: Path, content: str, mode: int) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.parent.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
 
-    tmp_path = path.with_suffix(".tmp")
+    tmp_path = path.with_suffix(f".tmp.{uuid.uuid4().hex}")
     fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:

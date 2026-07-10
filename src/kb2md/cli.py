@@ -103,10 +103,11 @@ def _handle_default_config_args(args: argparse.Namespace) -> int | None:
         print(f"Default URL set to: {config.get_default_url()}")
 
     if args.set_default_token is not None:
-        if not args.set_default_token:
+        token = args.set_default_token.strip()
+        if not token:
             LOGGER.error("--set-default-token requires a non-empty token.")
             return 1
-        config.set_default_token(args.set_default_token)
+        config.set_default_token(token)
         print("Default token saved.")
 
     if args.get_default_url:
