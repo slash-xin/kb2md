@@ -228,6 +228,44 @@ def test_main_get_default_url_missing(capsys, tmp_path, monkeypatch):
     assert "No default URL configured" in captured.err
 
 
+def test_main_set_default_url_with_page_ref(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    with (
+        caplog.at_level("ERROR", logger="kb2md.cli"),
+        patch.object(
+            sys,
+            "argv",
+            ["kb2md", "123", "--set-default-url", "https://kb.cvte.com"],
+        ),
+    ):
+        assert main() == 1
+
+    assert "--set-default-url cannot be used with a page reference" in caplog.text
+
+
+def test_main_get_default_url_with_page_ref(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    with (
+        caplog.at_level("ERROR", logger="kb2md.cli"),
+        patch.object(
+            sys,
+            "argv",
+            ["kb2md", "123", "--get-default-url"],
+        ),
+    ):
+        assert main() == 1
+
+    assert "--get-default-url cannot be used with a page reference" in caplog.text
+
+
 def test_main_mutually_exclusive_subpage_flags(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
     monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)

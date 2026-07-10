@@ -32,6 +32,18 @@ def test_get_default_url_with_invalid_json(
     assert "Failed to read config file" in caplog.text
 
 
+def test_set_default_url_raises_on_write_error(
+    temp_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _raise(*args: object, **kwargs: object) -> None:
+        raise OSError("permission denied")
+
+    monkeypatch.setattr(Path, "write_text", _raise)
+
+    with pytest.raises(RuntimeError, match="Could not save default URL"):
+        config.set_default_url("https://kb.cvte.com")
+
+
 def test_resolve_url_priority_cli(temp_config_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config.set_default_url("https://default.example.com")
     monkeypatch.delenv("CONFLUENCE_URL", raising=False)

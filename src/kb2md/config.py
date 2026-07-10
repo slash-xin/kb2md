@@ -27,9 +27,13 @@ def get_default_url() -> str | None:
 
 def set_default_url(url: str) -> None:
     """Save ``url`` as the default Confluence URL."""
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    data = {"default_url": normalize_url(url)}
-    CONFIG_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    try:
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        data = {"default_url": normalize_url(url)}
+        CONFIG_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    except OSError as exc:
+        logger.error("Failed to write config file %s: %s", CONFIG_FILE, exc)
+        raise RuntimeError(f"Could not save default URL to {CONFIG_FILE}: {exc}") from exc
 
 
 def resolve_url(cli_url: str | None, env_url: str | None) -> str:

@@ -87,3 +87,48 @@ def test_download_subpages_avoids_cycles(mock_converter: MagicMock, tmp_path: Pa
 
     # Should only download 111 once, not revisit 100
     assert mock_converter.confluence_to_markdown.call_count == 1
+
+
+def test_download_subpages_deduplicates_shared_children(
+    mock_converter: MagicMock, tmp_path: Path
+) -> None:
+    # 100 has children 111 and 222; both 111 and 222 have child 333
+    def child_results(page_id: int, **kwargs: Any) -> dict[str, list[dict[str, str]]]:
+        if page_id == 100:
+            return {"results": [{"id": "111"}, {"id": "222"}]}
+        if page_id in (111, 222):
+            return {"results": [{"id": "333"}]}
+        return {"results": []}
+
+    mock_converter.confluence.get_page_child_by_type.side_effect = child_results
+
+    downloader = SubpageDownloader(mock_converter)
+    downloader.download_subpages(100, tmp_path, recursive=True)
+
+    # 111, 222, and 333 should each be downloaded exactly once
+    assert mock_converter.confluence_to_markdown.call_count == 3
+    mock_converter.confluence_to_markdown.assert_any_call(111, output_dir=tmp_path / "100_page")
+    mock_converter.confluence_to_markdown.assert_any_call(222, output_dir=tmp_path / "100_page")
+    mock_converter.confluence_to_markdown.assert_any_call(
+        333, output_dir=tmp_path / "100_page" / "111_page"
+    )
+
+
+def test_download_subpages_deduplicates_duplicate_siblings(
+    mock_converter: MagicMock, tmp_path: Path
+) -> None:
+    mock_converter.confluence.get_page_child_by_type.return_value = {
+        "results": [
+            {"id": "111"},
+            {"id": "111"},
+            {"id": "222"},
+        ]
+    }
+
+    downloader = SubpageDownloader(mock_converter)
+    downloader.download_subpages(100, tmp_path, recursive=False)
+
+    # Duplicate 111 in the same child list should only be downloaded once
+    assert mock_converter.confluence_to_markdown.call_count == 2
+    mock_converter.confluence_to_markdown.assert_any_call(111, output_dir=tmp_path / "100_page")
+    mock_converter.confluence_to_markdown.assert_any_call(222, output_dir=tmp_path / "100_page")

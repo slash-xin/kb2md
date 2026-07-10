@@ -32,8 +32,10 @@ class SubpageDownloader:
         visited: set[str],
     ) -> None:
         page_id_str = str(page_id)
-        if page_id_str in visited:
-            return
+        # Always mark the current page as visited to avoid re-downloading it
+        # when a descendant links back to an ancestor, but do not return early
+        # so that a child reached through multiple paths still gets its own
+        # children processed.
         visited.add(page_id_str)
 
         try:
@@ -53,9 +55,12 @@ class SubpageDownloader:
         subpage_dir.mkdir(parents=True, exist_ok=True)
 
         for child in children:
-            child_id = int(child["id"])
-            if str(child_id) in visited:
+            child_id_str = str(child["id"])
+            if child_id_str in visited:
                 continue
+            visited.add(child_id_str)
+
+            child_id = int(child_id_str)
             try:
                 self.converter.confluence_to_markdown(child_id, output_dir=subpage_dir)
                 LOGGER.info("Downloaded subpage %s into %s", child_id, subpage_dir)

@@ -577,9 +577,9 @@ class ConfluenceToMarkdown:
         thead = table.find("thead")
 
         rows: list[Tag] = []
-        if thead:
+        if isinstance(thead, Tag):
             rows.extend(thead.find_all("tr", recursive=False))
-        if tbody:
+        if isinstance(tbody, Tag):
             rows.extend(tbody.find_all("tr", recursive=False))
         if not rows:
             rows = table.find_all("tr", recursive=False)
@@ -610,8 +610,8 @@ class ConfluenceToMarkdown:
                 while col_idx < len(temp_grid[row_idx]) and temp_grid[row_idx][col_idx]:
                     col_idx += 1
 
-                rowspan = int(cell.get("rowspan", 1))  # type: ignore[arg-type]
-                colspan = int(cell.get("colspan", 1))  # type: ignore[arg-type]
+                rowspan = int(cell.get("rowspan", 1))
+                colspan = int(cell.get("colspan", 1))
 
                 # 标记占用的位置
                 for r in range(rowspan):
@@ -628,7 +628,7 @@ class ConfluenceToMarkdown:
             max_cols = max(max_cols, len(temp_grid[row_idx]))
 
         # 确保所有行有相同的列数
-        for row in temp_grid:  # type: ignore[assignment]
+        for row in temp_grid:
             max_cols = max(max_cols, len(row))
 
         # 初始化grid
@@ -648,8 +648,8 @@ class ConfluenceToMarkdown:
                 if col_idx >= max_cols:
                     break
 
-                rowspan = int(cell.get("rowspan", 1))  # type: ignore[arg-type]
-                colspan = int(cell.get("colspan", 1))  # type: ignore[arg-type]
+                rowspan = int(cell.get("rowspan", 1))
+                colspan = int(cell.get("colspan", 1))
                 is_header = cell.name == "th"
 
                 # 获取单元格内容（保留内部HTML结构用于转换）
@@ -669,9 +669,9 @@ class ConfluenceToMarkdown:
             row.decompose()
 
         # 移除thead和tbody
-        if thead:
+        if isinstance(thead, Tag):
             thead.decompose()
-        if tbody:
+        if isinstance(tbody, Tag):
             tbody.decompose()
 
         # 重建行，直接添加到table
@@ -784,7 +784,7 @@ class ConfluenceToMarkdown:
                     user_text = f"{display_name}({username})"
 
                     # 创建文本节点替换用户标签
-                    user_text_node = soup.new_string(user_text)
+                    user_text_node = soup.new_string(user_text)  # type: ignore[no-untyped-call]
 
                     # 查找包含用户标签的ac:link父元素
                     ac_link = user_tag.find_parent("ac:link")
@@ -974,7 +974,7 @@ class ConfluenceToMarkdown:
             # 清理表格HTML，移除data-complex-table属性
             table_soup = BeautifulSoup(table_html, "html.parser")
             table_tag = table_soup.find("table")
-            if table_tag and table_tag.get("data-complex-table"):
+            if isinstance(table_tag, Tag) and table_tag.get("data-complex-table"):
                 del table_tag["data-complex-table"]
             cleaned_table = str(table_soup)
             markdown = markdown.replace(placeholder, f"\n\n{cleaned_table}\n\n")

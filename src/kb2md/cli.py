@@ -82,11 +82,17 @@ def build_parser() -> argparse.ArgumentParser:
 def _handle_default_url_args(args: argparse.Namespace) -> int | None:
     """Handle --set-default-url and --get-default-url; return exit code or None."""
     if args.set_default_url:
+        if args.page_ref:
+            LOGGER.error("--set-default-url cannot be used with a page reference.")
+            return 1
         config.set_default_url(args.set_default_url)
         print(f"Default URL set to: {config.get_default_url()}")
         return 0
 
     if args.get_default_url:
+        if args.page_ref:
+            LOGGER.error("--get-default-url cannot be used with a page reference.")
+            return 1
         default_url = config.get_default_url()
         if default_url:
             print(default_url)
