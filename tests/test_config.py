@@ -1,0 +1,57 @@
+import os
+from pathlib import Path
+
+import pytest
+
+from kb2md import config
+
+
+@pytest.fixture
+def temp_config_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Use a temporary directory for config files during tests."""
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    return tmp_path
+
+
+def test_get_default_url_when_not_set(temp_config_dir: Path) -> None:
+    assert config.get_default_url() is None
+
+
+def test_set_and_get_default_url(temp_config_dir: Path) -> None:
+    config.set_default_url("https://kb.cvte.com/")
+    assert config.get_default_url() == "https://kb.cvte.com"
+    assert config.CONFIG_FILE.exists()
+
+
+def test_get_default_url_with_invalid_json(
+    temp_config_dir: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    config.CONFIG_FILE.write_text("not valid json", encoding="utf-8")
+    assert config.get_default_url() is None
+    assert "Failed to read config file" in caplog.text
+
+
+def test_resolve_url_priority_cli(temp_config_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config.set_default_url("https://default.example.com")
+    monkeypatch.delenv("CONFLUENCE_URL", raising=False)
+    resolved = config.resolve_url("https://cli.example.com", None)
+    assert resolved == "https://cli.example.com"
+
+
+def test_resolve_url_priority_env(temp_config_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config.set_default_url("https://default.example.com")
+    monkeypatch.setenv("CONFLUENCE_URL", "https://env.example.com")
+    resolved = config.resolve_url(None, os.environ.get("CONFLUENCE_URL"))
+    assert resolved == "https://env.example.com"
+
+
+def test_resolve_url_falls_back_to_config(temp_config_dir: Path) -> None:
+    config.set_default_url("https://default.example.com")
+    resolved = config.resolve_url(None, None)
+    assert resolved == "https://default.example.com"
+
+
+def test_resolve_url_raises_when_missing(temp_config_dir: Path) -> None:
+    with pytest.raises(ValueError, match="No Confluence URL provided"):
+        config.resolve_url(None, None)
