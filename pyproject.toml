@@ -48,8 +48,8 @@ dev = [
 kb2md = "kb2md.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/yourusername/kb2md"
-Repository = "https://github.com/yourusername/kb2md"
+Homepage = "https://github.com/slash-xin/kb2md"
+Repository = "https://github.com/slash-xin/kb2md"
 
 [tool.hatch.version]
 path = "src/kb2md/__init__.py"
