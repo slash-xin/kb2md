@@ -79,16 +79,8 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """Entry point for the kb2md CLI."""
-    parser = build_parser()
-    args = parser.parse_args(argv)
-
-    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO,
-        format="%(asctime)s [%(levelname)s] %(message)s",
-    )
-
+def _handle_default_url_args(args: argparse.Namespace) -> int | None:
+    """Handle --set-default-url and --get-default-url; return exit code or None."""
     if args.set_default_url:
         config.set_default_url(args.set_default_url)
         print(f"Default URL set to: {config.get_default_url()}")
@@ -98,11 +90,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         default_url = config.get_default_url()
         if default_url:
             print(default_url)
-        else:
-            print("No default URL configured.", file=sys.stderr)
-            return 1
-        return 0
+            return 0
+        print("No default URL configured.", file=sys.stderr)
+        return 1
 
+    return None
+
+
+def _validate_args(args: argparse.Namespace) -> int | None:
+    """Validate positional/mutually-exclusive arguments; return exit code or None."""
+    # Using LOGGER.error instead of parser.error because ArgumentParser.error()
+    # raises SystemExit, making return-code assertions in unit tests harder.
     if not args.page_ref:
         LOGGER.error("Missing page reference. Provide a page ID or URL.")
         return 1
@@ -111,6 +109,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         LOGGER.error("--subpage and --all-subpage are mutually exclusive.")
         return 1
 
+    return None
+
+
+def _resolve_conversion_inputs(args: argparse.Namespace) -> tuple[str, int] | int:
+    """Resolve URL and page ID from CLI args; return (url, page_id) or exit code."""
     try:
         base_url, page_id_str = utils.parse_page_ref(args.page_ref)
     except ValueError as e:
@@ -127,24 +130,64 @@ def main(argv: Sequence[str] | None = None) -> int:
         LOGGER.error("Missing Confluence token. Use --token or set CONFLUENCE_TOKEN.")
         return 1
 
-    output_dir = Path(args.output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        page_id = int(page_id_str)
+    except ValueError:
+        LOGGER.error("Invalid page ID: %r is not a number.", page_id_str)
+        return 1
 
-    converter = ConfluenceToMarkdown(
-        confluence_url=confluence_url,
-        token=args.token,
-        use_chrome_cookies=not args.no_chrome_cookies,
-    )
+    return confluence_url, page_id
 
-    page_id = int(page_id_str)
-    result_file = converter.confluence_to_markdown(page_id, output_dir=output_dir)
-    LOGGER.info("Saved main page to: %s", result_file)
 
-    if args.subpage or args.all_subpage:
-        downloader = SubpageDownloader(converter)
-        downloader.download_subpages(page_id, output_dir, recursive=args.all_subpage)
+def _run_conversion(
+    confluence_url: str,
+    page_id: int,
+    args: argparse.Namespace,
+) -> int:
+    """Run the main conversion and optional subpage download."""
+    try:
+        output_dir = Path(args.output_dir)
+        converter = ConfluenceToMarkdown(
+            confluence_url=confluence_url,
+            token=args.token,
+            use_chrome_cookies=not args.no_chrome_cookies,
+        )
+        output_dir.mkdir(parents=True, exist_ok=True)
+        result_file = converter.confluence_to_markdown(page_id, output_dir=output_dir)
+        LOGGER.info("Saved main page to: %s", result_file)
+
+        if args.subpage or args.all_subpage:
+            downloader = SubpageDownloader(converter)
+            downloader.download_subpages(page_id, output_dir, recursive=args.all_subpage)
+    except Exception as e:  # noqa: BLE001 - top-level CLI error handler
+        LOGGER.error("Conversion failed: %s", e, exc_info=args.verbose)
+        return 1
 
     return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Entry point for the kb2md CLI."""
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+    )
+
+    if (result := _handle_default_url_args(args)) is not None:
+        return result
+
+    if (result := _validate_args(args)) is not None:
+        return result
+
+    resolved = _resolve_conversion_inputs(args)
+    if isinstance(resolved, int):
+        return resolved
+    confluence_url, page_id = resolved
+
+    return _run_conversion(confluence_url, page_id, args)
 
 
 if __name__ == "__main__":

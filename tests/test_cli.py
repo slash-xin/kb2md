@@ -1,5 +1,4 @@
 import sys
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -119,8 +118,20 @@ def test_main_downloads_page(mock_downloader, mock_converter, tmp_path, monkeypa
     mock_converter_instance = mock_converter.return_value
     mock_converter_instance.confluence_to_markdown.return_value = tmp_path / "page[123].md"
 
+    output_dir = tmp_path / "out"
     with patch.object(
-        sys, "argv", ["kb2md", "123", "--url", "https://kb.cvte.com", "--token", "tok"]
+        sys,
+        "argv",
+        [
+            "kb2md",
+            "123",
+            "--url",
+            "https://kb.cvte.com",
+            "--token",
+            "tok",
+            "--output-dir",
+            str(output_dir),
+        ],
     ):
         assert main() == 0
 
@@ -130,7 +141,7 @@ def test_main_downloads_page(mock_downloader, mock_converter, tmp_path, monkeypa
         use_chrome_cookies=True,
     )
     mock_converter_instance.confluence_to_markdown.assert_called_once_with(
-        123, output_dir=Path("./output")
+        123, output_dir=output_dir
     )
 
 
@@ -145,14 +156,62 @@ def test_main_downloads_with_subpage(mock_downloader, mock_converter, tmp_path, 
     mock_converter_instance = mock_converter.return_value
     mock_converter_instance.confluence_to_markdown.return_value = tmp_path / "page[123].md"
 
+    output_dir = tmp_path / "out"
     with patch.object(
-        sys, "argv", ["kb2md", "123", "--url", "https://kb.cvte.com", "--token", "tok", "--subpage"]
+        sys,
+        "argv",
+        [
+            "kb2md",
+            "123",
+            "--url",
+            "https://kb.cvte.com",
+            "--token",
+            "tok",
+            "--subpage",
+            "--output-dir",
+            str(output_dir),
+        ],
     ):
         assert main() == 0
 
     mock_downloader.assert_called_once_with(mock_converter_instance)
     mock_downloader.return_value.download_subpages.assert_called_once_with(
-        123, Path("./output"), recursive=False
+        123, output_dir, recursive=False
+    )
+
+
+@patch("kb2md.cli.ConfluenceToMarkdown")
+@patch("kb2md.cli.SubpageDownloader")
+def test_main_downloads_with_all_subpage(mock_downloader, mock_converter, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    mock_converter_instance = mock_converter.return_value
+    mock_converter_instance.confluence_to_markdown.return_value = tmp_path / "page[123].md"
+
+    output_dir = tmp_path / "out"
+    with patch.object(
+        sys,
+        "argv",
+        [
+            "kb2md",
+            "123",
+            "--url",
+            "https://kb.cvte.com",
+            "--token",
+            "tok",
+            "--all-subpage",
+            "--output-dir",
+            str(output_dir),
+        ],
+    ):
+        assert main() == 0
+
+    mock_downloader.assert_called_once_with(mock_converter_instance)
+    mock_downloader.return_value.download_subpages.assert_called_once_with(
+        123, output_dir, recursive=True
     )
 
 
@@ -202,6 +261,90 @@ def test_main_invalid_page_ref(tmp_path, monkeypatch):
         sys, "argv", ["kb2md", "not-a-valid-ref", "--url", "https://kb.cvte.com", "--token", "tok"]
     ):
         assert main() == 1
+
+
+def test_main_non_numeric_page_id(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    with patch.object(
+        sys,
+        "argv",
+        ["kb2md", "https://kb.cvte.com/pages/viewpage.action?pageId=abc", "--token", "tok"],
+    ):
+        assert main() == 1
+
+
+@patch("kb2md.cli.ConfluenceToMarkdown")
+def test_main_conversion_failure_logs_error(mock_converter, tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    mock_converter_instance = mock_converter.return_value
+    mock_converter_instance.confluence_to_markdown.side_effect = RuntimeError("network down")
+
+    output_dir = tmp_path / "out"
+    with (
+        caplog.at_level("ERROR", logger="kb2md.cli"),
+        patch.object(
+            sys,
+            "argv",
+            [
+                "kb2md",
+                "123",
+                "--url",
+                "https://kb.cvte.com",
+                "--token",
+                "tok",
+                "--output-dir",
+                str(output_dir),
+            ],
+        ),
+    ):
+        assert main() == 1
+
+    assert "Conversion failed" in caplog.text
+    assert "network down" in caplog.text
+
+
+@patch("kb2md.cli.ConfluenceToMarkdown")
+def test_main_output_dir_creation_failure_logs_error(mock_converter, tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    output_dir = tmp_path / "out"
+    output_dir.mkdir()
+    output_dir.chmod(0o555)
+
+    try:
+        with (
+            caplog.at_level("ERROR", logger="kb2md.cli"),
+            patch.object(
+                sys,
+                "argv",
+                [
+                    "kb2md",
+                    "123",
+                    "--url",
+                    "https://kb.cvte.com",
+                    "--token",
+                    "tok",
+                    "--output-dir",
+                    str(output_dir / "nested"),
+                ],
+            ),
+        ):
+            assert main() == 1
+    finally:
+        output_dir.chmod(0o755)
+
+    assert "Conversion failed" in caplog.text
 
 
 def test_main_missing_url_and_config(tmp_path, monkeypatch):
