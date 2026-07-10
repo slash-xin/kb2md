@@ -14,9 +14,7 @@ class SubpageDownloader:
     def __init__(self, converter: ConfluenceToMarkdown):
         self.converter = converter
 
-    def download_subpages(
-        self, page_id: int, output_dir: Path, recursive: bool = False
-    ) -> None:
+    def download_subpages(self, page_id: int, output_dir: Path, recursive: bool = False) -> None:
         """Download subpages of ``page_id`` into ``output_dir``.
 
         Direct children are placed in ``{page_id}_page/``.
@@ -66,5 +64,4 @@ class SubpageDownloader:
                 continue
 
             if recursive:
-                child_subpage_dir = subpage_dir / f"{child_id}_page"
                 self._download_children(child_id, subpage_dir, recursive, visited)

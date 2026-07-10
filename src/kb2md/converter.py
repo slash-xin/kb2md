@@ -46,7 +46,7 @@ class ConfluenceToMarkdown:
         else:
             self.chrome_cookies = None
 
-    def confluence_to_markdown(self, page_id: int, output_dir: str = "./output") -> Path:
+    def confluence_to_markdown(self, page_id: int, output_dir: str | Path = "./output") -> Path:
         """
         将Confluence页面转换为Markdown
         """

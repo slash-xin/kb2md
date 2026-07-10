@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, call
 
 import pytest
@@ -8,7 +9,7 @@ from kb2md.subpage import SubpageDownloader
 
 
 @pytest.fixture
-def mock_converter(tmp_path):
+def mock_converter(tmp_path: Path) -> MagicMock:
     converter = MagicMock(spec=ConfluenceToMarkdown)
     converter.confluence = MagicMock()
     converter.confluence_to_markdown.side_effect = lambda pid, output_dir: (
@@ -17,7 +18,7 @@ def mock_converter(tmp_path):
     return converter
 
 
-def test_download_direct_subpages(mock_converter, tmp_path):
+def test_download_direct_subpages(mock_converter: MagicMock, tmp_path: Path) -> None:
     mock_converter.confluence.get_page_child_by_type.return_value = {
         "results": [
             {"id": "111"},
@@ -32,13 +33,16 @@ def test_download_direct_subpages(mock_converter, tmp_path):
         100, type="page", start=0, limit=500
     )
     assert mock_converter.confluence_to_markdown.call_count == 2
-    calls = [call(111, output_dir=tmp_path / "100_page"), call(222, output_dir=tmp_path / "100_page")]
+    calls = [
+        call(111, output_dir=tmp_path / "100_page"),
+        call(222, output_dir=tmp_path / "100_page"),
+    ]
     mock_converter.confluence_to_markdown.assert_has_calls(calls, any_order=True)
 
 
-def test_download_recursive_subpages(mock_converter, tmp_path):
+def test_download_recursive_subpages(mock_converter: MagicMock, tmp_path: Path) -> None:
     # Root has child 111, child 111 has child 222
-    def child_results(page_id, **kwargs):
+    def child_results(page_id: int, **kwargs: Any) -> dict[str, list[dict[str, str]]]:
         if page_id == 100:
             return {"results": [{"id": "111"}]}
         if page_id == 111:
@@ -58,7 +62,7 @@ def test_download_recursive_subpages(mock_converter, tmp_path):
     )
 
 
-def test_download_subpages_no_children(mock_converter, tmp_path):
+def test_download_subpages_no_children(mock_converter: MagicMock, tmp_path: Path) -> None:
     mock_converter.confluence.get_page_child_by_type.return_value = {"results": []}
 
     downloader = SubpageDownloader(mock_converter)
@@ -67,9 +71,9 @@ def test_download_subpages_no_children(mock_converter, tmp_path):
     mock_converter.confluence_to_markdown.assert_not_called()
 
 
-def test_download_subpages_avoids_cycles(mock_converter, tmp_path):
+def test_download_subpages_avoids_cycles(mock_converter: MagicMock, tmp_path: Path) -> None:
     # 100 -> 111 -> 100 (cycle)
-    def child_results(page_id, **kwargs):
+    def child_results(page_id: int, **kwargs: Any) -> dict[str, list[dict[str, str]]]:
         if page_id == 100:
             return {"results": [{"id": "111"}]}
         if page_id == 111:
