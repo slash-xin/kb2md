@@ -47,9 +47,11 @@ def test_set_and_get_default_token(temp_config_dir: Path) -> None:
 
 def test_config_file_has_restrictive_permissions(temp_config_dir: Path) -> None:
     config.set_default_token("secret-token")
-    mode = config.CONFIG_FILE.stat().st_mode
-    # Owner read/write only: 0o600
-    assert mode & 0o777 == 0o600
+    dir_mode = config.CONFIG_DIR.stat().st_mode
+    file_mode = config.CONFIG_FILE.stat().st_mode
+    # Owner only: directory 0o700, file 0o600
+    assert dir_mode & 0o777 == 0o700
+    assert file_mode & 0o777 == 0o600
 
 
 def test_get_default_url_with_invalid_json(
@@ -63,10 +65,10 @@ def test_get_default_url_with_invalid_json(
 def test_set_default_url_raises_on_write_error(
     temp_config_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def _raise(*args: object, **kwargs: object) -> None:
+    def _raise(*args: object, **kwargs: object) -> int:
         raise OSError("permission denied")
 
-    monkeypatch.setattr(Path, "write_text", _raise)
+    monkeypatch.setattr(os, "open", _raise)
 
     with pytest.raises(RuntimeError, match="Could not save configuration"):
         config.set_default_url("https://kb.cvte.com")

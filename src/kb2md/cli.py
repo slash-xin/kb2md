@@ -32,7 +32,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--token",
         default=os.getenv("CONFLUENCE_TOKEN"),
-        help="Confluence token/PAT (or set CONFLUENCE_TOKEN)",
+        help="Confluence token/PAT (or set CONFLUENCE_TOKEN, or use --set-default-token)",
     )
     parser.add_argument(
         "--output-dir",
@@ -201,9 +201,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return resolved
     confluence_url, page_id = resolved
 
-    token = config.resolve_token(args.token, os.getenv("CONFLUENCE_TOKEN"))
+    token = config.resolve_token(args.token, None)
     if not token:
-        LOGGER.error("Missing Confluence token.")
+        LOGGER.error(
+            "Missing Confluence token. Use --token, set CONFLUENCE_TOKEN, "
+            "or use --set-default-token."
+        )
         return 1
 
     return _run_conversion(confluence_url, page_id, token, args)

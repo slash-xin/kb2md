@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 import stat
 from pathlib import Path
 from typing import Any
@@ -26,13 +27,29 @@ def _load_config() -> dict[str, Any]:
         return {}
 
 
+def _atomic_write(path: Path, content: str, mode: int) -> None:
+    """Write ``content`` to ``path`` atomically with the given permissions.
+
+    The file is created with ``mode`` so it is never world-readable, even
+    transiently. The containing directory is also restricted to the owner.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.parent.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+    fd = os.open(path, flags, mode)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(content)
+
+
 def _save_config(data: dict[str, Any]) -> None:
     """Save ``data`` to the config file with restrictive permissions."""
     try:
-        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        CONFIG_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
-        # Restrict read/write to owner only; config may contain a token.
-        CONFIG_FILE.chmod(stat.S_IRUSR | stat.S_IWUSR)
+        _atomic_write(
+            CONFIG_FILE,
+            json.dumps(data, indent=2),
+            stat.S_IRUSR | stat.S_IWUSR,
+        )
     except OSError as exc:
         logger.error("Failed to write config file %s: %s", CONFIG_FILE, exc)
         raise RuntimeError(f"Could not save configuration to {CONFIG_FILE}: {exc}") from exc
