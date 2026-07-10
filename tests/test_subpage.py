@@ -71,6 +71,21 @@ def test_download_subpages_no_children(mock_converter: MagicMock, tmp_path: Path
     mock_converter.confluence_to_markdown.assert_not_called()
 
 
+def test_download_subpages_handles_list_response(mock_converter: MagicMock, tmp_path: Path) -> None:
+    # Some Confluence / atlassian-python-api versions return a list directly.
+    mock_converter.confluence.get_page_child_by_type.return_value = [
+        {"id": "111"},
+        {"id": "222"},
+    ]
+
+    downloader = SubpageDownloader(mock_converter)
+    downloader.download_subpages(100, tmp_path, recursive=False)
+
+    assert mock_converter.confluence_to_markdown.call_count == 2
+    mock_converter.confluence_to_markdown.assert_any_call(111, output_dir=tmp_path / "100_page")
+    mock_converter.confluence_to_markdown.assert_any_call(222, output_dir=tmp_path / "100_page")
+
+
 def test_download_subpages_avoids_cycles(mock_converter: MagicMock, tmp_path: Path) -> None:
     # 100 -> 111 -> 100 (cycle)
     def child_results(page_id: int, **kwargs: Any) -> dict[str, list[dict[str, str]]]:

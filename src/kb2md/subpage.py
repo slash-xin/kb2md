@@ -46,7 +46,10 @@ class SubpageDownloader:
             LOGGER.error("Failed to fetch children of page %s: %s", page_id, e)
             return
 
-        children = response.get("results", [])
+        if isinstance(response, list):
+            children = response
+        else:
+            children = response.get("results", []) if response else []
         if not children:
             LOGGER.info("No subpages found for page %s", page_id)
             return
