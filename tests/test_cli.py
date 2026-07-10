@@ -1,5 +1,10 @@
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
 import pytest
 
+from kb2md import config
 from kb2md.cli import build_parser, main
 
 
@@ -60,11 +65,160 @@ def test_parser_get_default_url():
     assert args.page_ref is None
 
 
-def test_main_stub_returns_zero():
-    assert main([]) == 0
+def test_main_returns_error_without_page_ref():
+    assert main([]) == 1
 
 
 def test_main_version_flag_exits_cleanly():
     with pytest.raises(SystemExit) as exc_info:
         main(["--version"])
     assert exc_info.value.code == 0
+
+
+def test_main_set_default_url(capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    with patch.object(sys, "argv", ["kb2md", "--set-default-url", "https://kb.cvte.com"]):
+        assert main() == 0
+
+    assert config.get_default_url() == "https://kb.cvte.com"
+
+
+def test_main_get_default_url(capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+    config.set_default_url("https://kb.cvte.com")
+
+    from kb2md.cli import main
+
+    with patch.object(sys, "argv", ["kb2md", "--get-default-url"]):
+        assert main() == 0
+
+    captured = capsys.readouterr()
+    assert "https://kb.cvte.com" in captured.out
+
+
+def test_main_missing_page_ref():
+    from kb2md.cli import main
+
+    with patch.object(sys, "argv", ["kb2md"]):
+        assert main() != 0
+
+
+@patch("kb2md.cli.ConfluenceToMarkdown")
+@patch("kb2md.cli.SubpageDownloader")
+def test_main_downloads_page(mock_downloader, mock_converter, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    mock_converter_instance = mock_converter.return_value
+    mock_converter_instance.confluence_to_markdown.return_value = tmp_path / "page[123].md"
+
+    with patch.object(
+        sys, "argv", ["kb2md", "123", "--url", "https://kb.cvte.com", "--token", "tok"]
+    ):
+        assert main() == 0
+
+    mock_converter.assert_called_once_with(
+        confluence_url="https://kb.cvte.com",
+        token="tok",
+        use_chrome_cookies=True,
+    )
+    mock_converter_instance.confluence_to_markdown.assert_called_once_with(
+        123, output_dir=Path("./output")
+    )
+
+
+@patch("kb2md.cli.ConfluenceToMarkdown")
+@patch("kb2md.cli.SubpageDownloader")
+def test_main_downloads_with_subpage(mock_downloader, mock_converter, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    mock_converter_instance = mock_converter.return_value
+    mock_converter_instance.confluence_to_markdown.return_value = tmp_path / "page[123].md"
+
+    with patch.object(
+        sys, "argv", ["kb2md", "123", "--url", "https://kb.cvte.com", "--token", "tok", "--subpage"]
+    ):
+        assert main() == 0
+
+    mock_downloader.assert_called_once_with(mock_converter_instance)
+    mock_downloader.return_value.download_subpages.assert_called_once_with(
+        123, Path("./output"), recursive=False
+    )
+
+
+def test_main_get_default_url_missing(capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    with patch.object(sys, "argv", ["kb2md", "--get-default-url"]):
+        assert main() == 1
+
+    captured = capsys.readouterr()
+    assert "No default URL configured" in captured.err
+
+
+def test_main_mutually_exclusive_subpage_flags(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    with patch.object(
+        sys,
+        "argv",
+        [
+            "kb2md",
+            "123",
+            "--url",
+            "https://kb.cvte.com",
+            "--token",
+            "tok",
+            "--subpage",
+            "--all-subpage",
+        ],
+    ):
+        assert main() == 1
+
+
+def test_main_invalid_page_ref(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    with patch.object(
+        sys, "argv", ["kb2md", "not-a-valid-ref", "--url", "https://kb.cvte.com", "--token", "tok"]
+    ):
+        assert main() == 1
+
+
+def test_main_missing_url_and_config(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    with patch.object(sys, "argv", ["kb2md", "123", "--token", "tok"]):
+        assert main() == 1
+
+
+def test_main_missing_token(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    with patch.object(sys, "argv", ["kb2md", "123", "--url", "https://kb.cvte.com"]):
+        assert main() == 1

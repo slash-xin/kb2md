@@ -3,9 +3,13 @@
 import argparse
 import logging
 import os
+import sys
 from collections.abc import Sequence
+from pathlib import Path
 
-from kb2md import __version__
+from kb2md import __version__, config, utils
+from kb2md.converter import ConfluenceToMarkdown
+from kb2md.subpage import SubpageDownloader
 
 LOGGER = logging.getLogger(__name__)
 
@@ -79,12 +83,67 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Entry point for the kb2md CLI."""
     parser = build_parser()
     args = parser.parse_args(argv)
+
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s [%(levelname)s] %(message)s",
     )
-    # Stub: real implementation in Task 7
-    LOGGER.info("kb2md %s", __version__)
+
+    if args.set_default_url:
+        config.set_default_url(args.set_default_url)
+        print(f"Default URL set to: {config.get_default_url()}")
+        return 0
+
+    if args.get_default_url:
+        default_url = config.get_default_url()
+        if default_url:
+            print(default_url)
+        else:
+            print("No default URL configured.", file=sys.stderr)
+            return 1
+        return 0
+
+    if not args.page_ref:
+        LOGGER.error("Missing page reference. Provide a page ID or URL.")
+        return 1
+
+    if args.subpage and args.all_subpage:
+        LOGGER.error("--subpage and --all-subpage are mutually exclusive.")
+        return 1
+
+    try:
+        base_url, page_id_str = utils.parse_page_ref(args.page_ref)
+    except ValueError as e:
+        LOGGER.error("Invalid page reference: %s", e)
+        return 1
+
+    try:
+        confluence_url = config.resolve_url(args.url, base_url)
+    except ValueError as e:
+        LOGGER.error("%s", e)
+        return 1
+
+    if not args.token:
+        LOGGER.error("Missing Confluence token. Use --token or set CONFLUENCE_TOKEN.")
+        return 1
+
+    output_dir = Path(args.output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    converter = ConfluenceToMarkdown(
+        confluence_url=confluence_url,
+        token=args.token,
+        use_chrome_cookies=not args.no_chrome_cookies,
+    )
+
+    page_id = int(page_id_str)
+    result_file = converter.confluence_to_markdown(page_id, output_dir=output_dir)
+    LOGGER.info("Saved main page to: %s", result_file)
+
+    if args.subpage or args.all_subpage:
+        downloader = SubpageDownloader(converter)
+        downloader.download_subpages(page_id, output_dir, recursive=args.all_subpage)
+
     return 0
 
 
