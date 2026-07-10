@@ -57,6 +57,7 @@ kb2md --all-subpage 514437503
 | `--subpage` | 下载直接子页面 |
 | `--all-subpage` | 递归下载所有子页面 |
 | `--no-chrome-cookies` | 禁用 Chrome Cookie 下载附件 |
+| `--cookie` | 手动指定浏览器 Cookie 下载附件（Windows 必需） |
 | `--set-default-url` | 设置默认 Confluence URL |
 | `--set-default-token` | 设置默认 Confluence Token/PAT |
 | `--get-default-url` | 查看当前默认 URL |
@@ -75,6 +76,21 @@ output/
     └── childId_page/
         └── ...
 ```
+
+## 附件下载与 Cookie
+
+Confluence 的附件下载接口无法通过 PAT/Token 直接下载，需要借助浏览器中已登录会话的 Cookie。
+
+- **macOS**：`kb2md` 通过 `pycookiecheat` 自动读取 Chrome 中的 Cookie（每次运行会弹出系统授权对话框；可选择“始终允许”避免重复提示）。
+  - `pycookiecheat` 项目地址：https://github.com/n8henrie/pycookiecheat
+- **Windows**：`pycookiecheat` 不支持 Windows，因此必须手动提供 Cookie：
+  1. 在浏览器中登录 Confluence。
+  2. 复制当前站点的 Cookie（可通过浏览器开发者工具，或安装 [Cookie Tool](https://chromewebstore.google.com/detail/cookie-tool/gfmallmkikahpafdljpnolhgbhgkheja) 扩展快速复制）。
+  3. 执行命令时通过 `--cookie` 传入：
+     ```bash
+     kb2md 514437503 --cookie "key1=value1; key2=value2"
+     ```
+  4. 如果未提供 `--cookie`，命令会输出警告，附件将无法下载。
 
 ## 环境变量
 

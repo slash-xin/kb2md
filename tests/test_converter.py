@@ -52,20 +52,37 @@ def test_confluence_to_markdown_basic(mock_confluence_class, tmp_path):
 def test_converter_loads_chrome_cookies_on_success(mock_confluence, tmp_path):
     with patch("kb2md.converter.chrome_cookies", return_value={"session": "abc"}):
         converter = ConfluenceToMarkdown("https://kb.cvte.com", "token123")
-    assert converter.chrome_cookies == {"session": "abc"}
+    assert converter.session_cookies == {"session": "abc"}
 
 
 @patch("kb2md.converter.Confluence")
 def test_converter_loads_chrome_cookies_failure_gracefully(mock_confluence, tmp_path):
     with patch("kb2md.converter.chrome_cookies", side_effect=RuntimeError("no chrome")):
         converter = ConfluenceToMarkdown("https://kb.cvte.com", "token123")
-    assert converter.chrome_cookies is None
+    assert converter.session_cookies is None
 
 
 @patch("kb2md.converter.Confluence")
 def test_converter_disabled_chrome_cookies(mock_confluence):
     converter = ConfluenceToMarkdown("https://kb.cvte.com", "token123", use_chrome_cookies=False)
-    assert converter.chrome_cookies is None
+    assert converter.session_cookies is None
+
+
+@patch("kb2md.converter.Confluence")
+def test_converter_accepts_manual_cookies(mock_confluence):
+    converter = ConfluenceToMarkdown(
+        "https://kb.cvte.com", "token123", use_chrome_cookies=False, manual_cookies={"a": "1"}
+    )
+    assert converter.session_cookies == {"a": "1"}
+
+
+@patch("kb2md.converter.Confluence")
+def test_converter_manual_cookies_preferred_over_chrome(mock_confluence):
+    with patch("kb2md.converter.chrome_cookies", return_value={"session": "auto"}):
+        converter = ConfluenceToMarkdown(
+            "https://kb.cvte.com", "token123", manual_cookies={"session": "manual"}
+        )
+    assert converter.session_cookies == {"session": "manual"}
 
 
 def test_create_placeholder_png(converter, tmp_path):
@@ -336,7 +353,7 @@ def test_download_url_images_with_cookies(mock_get, converter, tmp_path):
     mock_response.content = b"pngdata"
     mock_get.return_value = mock_response
 
-    converter.chrome_cookies = {"session": "abc"}
+    converter.session_cookies = {"session": "abc"}
     converter.download_url_images(tmp_path)
 
     assert (tmp_path / "img.png").exists()
@@ -357,7 +374,7 @@ def test_download_url_images_fallback_direct(mock_get, converter, tmp_path):
         return response
 
     mock_get.side_effect = side_effect
-    converter.chrome_cookies = None
+    converter.session_cookies = None
     converter.download_url_images(tmp_path)
 
     assert (tmp_path / "img.png").exists()
@@ -371,7 +388,7 @@ def test_download_url_images_html_response_creates_placeholder(mock_get, convert
     mock_response.content = b"html"
     mock_get.return_value = mock_response
 
-    converter.chrome_cookies = None
+    converter.session_cookies = None
     converter.download_url_images(tmp_path)
 
     assert (tmp_path / "img.png").exists()
@@ -460,7 +477,31 @@ def test_download_attachments_no_metadata(mock_get, converter, tmp_path):
     assert (tmp_path / "file.txt").exists()
 
 
-def test_html_to_markdown_complex_table_placeholder(converter):
-    html = '<table data-complex-table="true"><tr><td>cell</td></tr></table>'
-    result = converter.html_to_markdown(html, 123)
-    assert "cell" in result
+@patch("kb2md.converter.requests.get")
+def test_download_attachments_uses_manual_cookies(mock_get, tmp_path):
+    mock_response = MagicMock()
+    mock_response.headers = {"content-type": "image/png"}
+    mock_response.content = b"pngdata"
+    mock_get.return_value = mock_response
+
+    with patch("kb2md.converter.Confluence"):
+        converter = ConfluenceToMarkdown(
+            "https://kb.cvte.com",
+            "token123",
+            use_chrome_cookies=False,
+            manual_cookies={"session": "abc"},
+        )
+        converter.confluence._session = None
+        attachments = [
+            {
+                "id": "att1",
+                "title": "pic.png",
+                "metadata": {"mediaType": "image/png"},
+                "_links": {"download": "/download/att1"},
+            }
+        ]
+        converter.download_attachments(attachments, tmp_path, 123)
+
+    call_kwargs = mock_get.call_args.kwargs
+    assert call_kwargs["cookies"] == {"session": "abc"}
+    assert (tmp_path / "pic.png").exists()

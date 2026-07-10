@@ -41,3 +41,27 @@ def test_normalize_url_trims_trailing_slash() -> None:
 def test_sanitize_filename_replaces_invalid_chars() -> None:
     assert utils.sanitize_filename("a<b>c:d/e\\f|g?h*i") == "a_b_c_d_e_f_g_h_i"
     assert utils.sanitize_filename("normal title") == "normal title"
+
+
+def test_parse_cookie_string_parses_semicolon_pairs() -> None:
+    assert utils.parse_cookie_string("a=1;b=2") == {"a": "1", "b": "2"}
+
+
+def test_parse_cookie_string_parses_cookie_header() -> None:
+    assert utils.parse_cookie_string("session=abc; path=/; domain=.cvte.com") == {
+        "session": "abc",
+        "path": "/",
+        "domain": ".cvte.com",
+    }
+
+
+def test_parse_cookie_string_ignores_invalid_parts() -> None:
+    assert utils.parse_cookie_string("a=1;invalid;b=2") == {"a": "1", "b": "2"}
+
+
+def test_parse_cookie_string_strips_whitespace() -> None:
+    assert utils.parse_cookie_string(" a = 1 ; b = 2 ") == {"a": "1", "b": "2"}
+
+
+def test_parse_cookie_string_empty() -> None:
+    assert utils.parse_cookie_string("") == {}

@@ -21,7 +21,13 @@ LOGGER = logging.getLogger(__name__)
 
 
 class ConfluenceToMarkdown:
-    def __init__(self, confluence_url: str, token: str, use_chrome_cookies: bool = True):
+    def __init__(
+        self,
+        confluence_url: str,
+        token: str,
+        use_chrome_cookies: bool = True,
+        manual_cookies: dict[str, str] | None = None,
+    ):
         if not confluence_url:
             raise ValueError("confluence_url is required")
         if not token:
@@ -34,17 +40,21 @@ class ConfluenceToMarkdown:
         self.current_space_key = ""
         self._code_blocks: dict[str, str] = {}
         self._url_images: dict[str, str] = {}
+        self.session_cookies: dict[str, str] | None = None
 
-        # 获取Chrome cookies（如果启用）
-        if use_chrome_cookies:
+        # 获取Cookies（手动指定优先，否则尝试Chrome cookies）
+        if manual_cookies:
+            self.session_cookies = manual_cookies
+            LOGGER.info("Using manually provided cookies")
+        elif use_chrome_cookies:
             try:
-                self.chrome_cookies = chrome_cookies(confluence_url)
+                self.session_cookies = chrome_cookies(confluence_url)
                 LOGGER.info("Successfully loaded Chrome cookies")
             except Exception as e:
                 LOGGER.warning("Could not load Chrome cookies: %s", e)
-                self.chrome_cookies = None
+                self.session_cookies = None
         else:
-            self.chrome_cookies = None
+            self.session_cookies = None
 
     def confluence_to_markdown(self, page_id: int, output_dir: str | Path = "./output") -> Path:
         """
@@ -249,11 +259,11 @@ class ConfluenceToMarkdown:
                 response = None
                 download_success = False
 
-                if self.chrome_cookies:
+                if self.session_cookies:
                     try:
                         response = requests.get(
                             download_url,
-                            cookies=self.chrome_cookies,
+                            cookies=self.session_cookies,
                             timeout=REQUEST_TIMEOUT_SECONDS,
                         )
                         response.raise_for_status()
@@ -366,10 +376,10 @@ class ConfluenceToMarkdown:
                 response = None
                 download_success = False
 
-                if self.chrome_cookies:
+                if self.session_cookies:
                     try:
                         response = requests.get(
-                            url, cookies=self.chrome_cookies, timeout=REQUEST_TIMEOUT_SECONDS
+                            url, cookies=self.session_cookies, timeout=REQUEST_TIMEOUT_SECONDS
                         )
                         response.raise_for_status()
 

@@ -3,6 +3,7 @@
 import argparse
 import logging
 import os
+import platform
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -12,6 +13,15 @@ from kb2md.converter import ConfluenceToMarkdown
 from kb2md.subpage import SubpageDownloader
 
 LOGGER = logging.getLogger(__name__)
+
+WINDOWS_COOKIE_WARNING = (
+    "Auto-loading Chrome cookies is not supported on Windows; "
+    "it is available on macOS and Linux. "
+    "On Windows, attachment downloads require a manual cookie. "
+    "Use --cookie 'key1=value1; key2=value2' from your logged-in browser. "
+    "You can use the Cookie Tool extension to copy cookies quickly: "
+    "https://chromewebstore.google.com/detail/cookie-tool/gfmallmkikahpafdljpnolhgbhgkheja"
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -52,6 +62,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-chrome-cookies",
         action="store_true",
         help="Disable loading Chrome cookies for attachment download fallback",
+    )
+    parser.add_argument(
+        "--cookie",
+        help=(
+            "Manual cookie string for attachment download "
+            "(e.g. 'key1=value1; key2=value2'). Required on Windows."
+        ),
     )
     parser.add_argument(
         "--set-default-url",
@@ -136,6 +153,15 @@ def _validate_args(args: argparse.Namespace) -> int | None:
     return None
 
 
+def _warn_if_windows_without_cookie(args: argparse.Namespace) -> None:
+    """Warn Windows users that attachments require a manual cookie."""
+    if platform.system() != "Windows":
+        return
+    if args.cookie or args.no_chrome_cookies:
+        return
+    LOGGER.warning(WINDOWS_COOKIE_WARNING)
+
+
 def _resolve_conversion_inputs(args: argparse.Namespace) -> tuple[str, int] | int:
     """Resolve URL and page ID from CLI args; return (url, page_id) or exit code."""
     try:
@@ -172,6 +198,7 @@ def _run_conversion(
             confluence_url=confluence_url,
             token=token,
             use_chrome_cookies=not args.no_chrome_cookies,
+            manual_cookies=utils.parse_cookie_string(args.cookie) if args.cookie else None,
         )
         output_dir.mkdir(parents=True, exist_ok=True)
         result_file = converter.confluence_to_markdown(page_id, output_dir=output_dir)
@@ -215,6 +242,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             "or use --set-default-token."
         )
         return 1
+
+    _warn_if_windows_without_cookie(args)
 
     return _run_conversion(confluence_url, page_id, token, args)
 

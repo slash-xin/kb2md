@@ -181,6 +181,7 @@ def test_main_downloads_page(mock_downloader, mock_converter, tmp_path, monkeypa
         confluence_url="https://kb.cvte.com",
         token="tok",
         use_chrome_cookies=True,
+        manual_cookies=None,
     )
     mock_converter_instance.confluence_to_markdown.assert_called_once_with(
         123, output_dir=output_dir
@@ -372,6 +373,7 @@ def test_main_uses_env_token(mock_converter, tmp_path, monkeypatch):
         confluence_url="https://kb.cvte.com",
         token="env-token",
         use_chrome_cookies=True,
+        manual_cookies=None,
     )
 
 
@@ -538,6 +540,7 @@ def test_main_uses_default_token_from_config(mock_converter, tmp_path, monkeypat
         confluence_url="https://kb.cvte.com",
         token="default-token",
         use_chrome_cookies=True,
+        manual_cookies=None,
     )
 
 
@@ -610,3 +613,180 @@ def test_main_converter_constructor_failure_logs_error(
 
     assert "Conversion failed" in caplog.text
     assert "constructor failed" in caplog.text
+
+
+def test_parser_accepts_cookie():
+    parser = build_parser()
+    args = parser.parse_args(["123", "--cookie", "a=1;b=2"])
+    assert args.cookie == "a=1;b=2"
+
+
+@patch("kb2md.cli.ConfluenceToMarkdown")
+def test_main_warns_on_windows_without_cookie(mock_converter, tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("kb2md.cli.platform.system", lambda: "Windows")
+
+    from kb2md.cli import main
+
+    mock_converter_instance = mock_converter.return_value
+    mock_converter_instance.confluence_to_markdown.return_value = tmp_path / "page[123].md"
+
+    output_dir = tmp_path / "out"
+    with caplog.at_level("WARNING", logger="kb2md.cli"):
+        assert (
+            main(
+                [
+                    "123",
+                    "--url",
+                    "https://kb.cvte.com",
+                    "--token",
+                    "tok",
+                    "--output-dir",
+                    str(output_dir),
+                ]
+            )
+            == 0
+        )
+
+    assert "Auto-loading Chrome cookies is not supported on Windows" in caplog.text
+    mock_converter.assert_called_once_with(
+        confluence_url="https://kb.cvte.com",
+        token="tok",
+        use_chrome_cookies=True,
+        manual_cookies=None,
+    )
+
+
+@patch("kb2md.cli.ConfluenceToMarkdown")
+def test_main_no_warning_on_mac_without_cookie(mock_converter, tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("kb2md.cli.platform.system", lambda: "Darwin")
+
+    from kb2md.cli import main
+
+    mock_converter_instance = mock_converter.return_value
+    mock_converter_instance.confluence_to_markdown.return_value = tmp_path / "page[123].md"
+
+    output_dir = tmp_path / "out"
+    with caplog.at_level("WARNING", logger="kb2md.cli"):
+        assert (
+            main(
+                [
+                    "123",
+                    "--url",
+                    "https://kb.cvte.com",
+                    "--token",
+                    "tok",
+                    "--output-dir",
+                    str(output_dir),
+                ]
+            )
+            == 0
+        )
+
+    assert "kb2md can only auto-load Chrome cookies on macOS" not in caplog.text
+
+
+@patch("kb2md.cli.ConfluenceToMarkdown")
+def test_main_no_warning_on_windows_with_cookie(mock_converter, tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("kb2md.cli.platform.system", lambda: "Windows")
+
+    from kb2md.cli import main
+
+    mock_converter_instance = mock_converter.return_value
+    mock_converter_instance.confluence_to_markdown.return_value = tmp_path / "page[123].md"
+
+    output_dir = tmp_path / "out"
+    with caplog.at_level("WARNING", logger="kb2md.cli"):
+        assert (
+            main(
+                [
+                    "123",
+                    "--url",
+                    "https://kb.cvte.com",
+                    "--token",
+                    "tok",
+                    "--cookie",
+                    "a=1;b=2",
+                    "--output-dir",
+                    str(output_dir),
+                ]
+            )
+            == 0
+        )
+
+    assert "kb2md can only auto-load Chrome cookies on macOS" not in caplog.text
+
+
+@patch("kb2md.cli.ConfluenceToMarkdown")
+def test_main_passes_manual_cookies(mock_converter, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    mock_converter_instance = mock_converter.return_value
+    mock_converter_instance.confluence_to_markdown.return_value = tmp_path / "page[123].md"
+
+    output_dir = tmp_path / "out"
+    assert (
+        main(
+            [
+                "123",
+                "--url",
+                "https://kb.cvte.com",
+                "--token",
+                "tok",
+                "--cookie",
+                "a=1;b=2",
+                "--output-dir",
+                str(output_dir),
+            ]
+        )
+        == 0
+    )
+
+    mock_converter.assert_called_once_with(
+        confluence_url="https://kb.cvte.com",
+        token="tok",
+        use_chrome_cookies=True,
+        manual_cookies={"a": "1", "b": "2"},
+    )
+
+
+@patch("kb2md.cli.ConfluenceToMarkdown")
+def test_main_no_warning_when_chrome_cookies_disabled(
+    mock_converter, tmp_path, monkeypatch, caplog
+):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("kb2md.cli.platform.system", lambda: "Windows")
+
+    from kb2md.cli import main
+
+    mock_converter_instance = mock_converter.return_value
+    mock_converter_instance.confluence_to_markdown.return_value = tmp_path / "page[123].md"
+
+    output_dir = tmp_path / "out"
+    with caplog.at_level("WARNING", logger="kb2md.cli"):
+        assert (
+            main(
+                [
+                    "123",
+                    "--url",
+                    "https://kb.cvte.com",
+                    "--token",
+                    "tok",
+                    "--no-chrome-cookies",
+                    "--output-dir",
+                    str(output_dir),
+                ]
+            )
+            == 0
+        )
+
+    assert "kb2md can only auto-load Chrome cookies on macOS" not in caplog.text

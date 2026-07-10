@@ -46,3 +46,21 @@ def normalize_url(url: str) -> str:
 def sanitize_filename(title: str) -> str:
     """Replace characters that are invalid in file names."""
     return re.sub(r'[<>:"/\\|?*]', "_", title)
+
+
+def parse_cookie_string(cookie_str: str) -> dict[str, str]:
+    """Parse a 'key=value; key2=value2' cookie string into a dictionary.
+
+    Invalid parts (missing '=') are skipped so the user can paste a raw
+    Cookie header or a simplified key/value list.
+    """
+    cookies: dict[str, str] = {}
+    if not cookie_str:
+        return cookies
+    for part in cookie_str.split(";"):
+        part = part.strip()
+        if not part or "=" not in part:
+            continue
+        key, value = part.split("=", 1)
+        cookies[key.strip()] = value.strip()
+    return cookies
