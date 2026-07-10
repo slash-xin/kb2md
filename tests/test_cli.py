@@ -1,4 +1,6 @@
-from kb2md.cli import build_parser
+import pytest
+
+from kb2md.cli import build_parser, main
 
 
 def test_parser_accepts_page_id():
@@ -56,3 +58,13 @@ def test_parser_get_default_url():
     args = parser.parse_args(["--get-default-url"])
     assert args.get_default_url is True
     assert args.page_ref is None
+
+
+def test_main_stub_returns_zero():
+    assert main([]) == 0
+
+
+def test_main_version_flag_exits_cleanly():
+    with pytest.raises(SystemExit) as exc_info:
+        main(["--version"])
+    assert exc_info.value.code == 0
