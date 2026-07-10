@@ -10,7 +10,7 @@ from urllib.parse import unquote, urlparse
 
 import requests
 from atlassian import Confluence
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 from markdownify import markdownify
 from PIL import Image, ImageDraw, ImageFont
 from pycookiecheat import chrome_cookies
@@ -27,7 +27,7 @@ class ConfluenceToMarkdown:
         if not token:
             raise ValueError("token is required")
 
-        self.confluence = Confluence(url=confluence_url, token=token)
+        self.confluence = Confluence(url=confluence_url, token=token)  # type: ignore[no-untyped-call]
         self.confluence_url = confluence_url
         self.token = token
         self.use_chrome_cookies = use_chrome_cookies
@@ -59,13 +59,17 @@ class ConfluenceToMarkdown:
         attachments_dir.mkdir(exist_ok=True)
 
         # 获取页面内容和附件
-        page = self.confluence.get_page_by_id(page_id, expand="body.storage,version,space")
+        page = self.confluence.get_page_by_id(  # type: ignore[no-untyped-call]
+            page_id, expand="body.storage,version,space"
+        )
 
         # 设置当前页面的space_key，用于页面链接解析
         self.current_space_key = page["space"]["key"]
 
         # 从page结果中直接获取附件信息
-        attachments_result = self.confluence.get_attachments_from_content(page_id, limit=500)
+        attachments_result = self.confluence.get_attachments_from_content(  # type: ignore[no-untyped-call]
+            page_id, limit=500
+        )
         attachments = attachments_result.get("results", [])
 
         # 下载附件并创建映射
@@ -193,7 +197,7 @@ class ConfluenceToMarkdown:
                 heading_font = ImageFont.truetype(font_path, 32)
                 LOGGER.debug("Using placeholder font: %s", font_path)
                 return body_font, heading_font
-            except Exception:
+            except Exception:  # nosec B112 - font fallback is safe
                 continue
 
         LOGGER.warning(
@@ -208,7 +212,7 @@ class ConfluenceToMarkdown:
         """
         下载附件并返回文件映射
         """
-        attachment_mapping = {}
+        attachment_mapping: dict[str, dict[str, Any]] = {}
 
         if not attachments:
             LOGGER.info("No attachments found")
@@ -306,7 +310,7 @@ class ConfluenceToMarkdown:
                         file_path = output_dir / local_filename
                         with open(file_path, "w", encoding="utf-8") as f:
                             f.write(f"<!-- Placeholder for draw.io diagram: {title} -->\n")
-                            f.write(f"<!-- Original file could not be downloaded -->\n")
+                            f.write("<!-- Original file could not be downloaded -->\n")
 
                         # 创建PNG占位符
                         png_path = output_dir / f"{title}.png"
@@ -385,7 +389,10 @@ class ConfluenceToMarkdown:
                 if not download_success:
                     try:
                         headers = {
-                            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
+                            "User-Agent": (
+                                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                                "AppleWebKit/537.36"
+                            )
                         }
                         response = requests.get(
                             url, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS
@@ -443,7 +450,7 @@ class ConfluenceToMarkdown:
 
                 # 查找对应的附件
                 matching_attachment = None
-                for att_id, att_info in attachment_mapping.items():
+                for _att_id, att_info in attachment_mapping.items():
                     if att_info["title"] == diagram_name:
                         matching_attachment = att_info
                         break
@@ -468,7 +475,7 @@ class ConfluenceToMarkdown:
                 if filename:
                     # 查找对应的附件
                     matching_attachment = None
-                    for att_id, att_info in attachment_mapping.items():
+                    for _att_id, att_info in attachment_mapping.items():
                         if att_info["title"] == filename:
                             matching_attachment = att_info
                             break
@@ -512,7 +519,7 @@ class ConfluenceToMarkdown:
 
         return str(soup)
 
-    def clean_cell_content(self, cell: BeautifulSoup) -> None:
+    def clean_cell_content(self, cell: Tag) -> None:
         """
         清理单元格内容，移除样式但保留文本和链接
         """
@@ -556,7 +563,7 @@ class ConfluenceToMarkdown:
             else:
                 macro.decompose()
 
-    def expand_rowspan_colspan(self, table: BeautifulSoup, soup: BeautifulSoup) -> BeautifulSoup:
+    def expand_rowspan_colspan(self, table: Tag, soup: BeautifulSoup) -> Tag:
         """
         展开rowspan和colspan，用相同的值填充合并的单元格
         这样表格就可以转换为标准的Markdown表格
@@ -569,7 +576,7 @@ class ConfluenceToMarkdown:
         tbody = table.find("tbody")
         thead = table.find("thead")
 
-        rows = []
+        rows: list[Tag] = []
         if thead:
             rows.extend(thead.find_all("tr", recursive=False))
         if tbody:
@@ -586,11 +593,11 @@ class ConfluenceToMarkdown:
 
         # 构建一个二维数组来跟踪单元格占用情况
         # 每个元素是 (cell_content, is_header)
-        grid = []
+        grid: list[list[tuple[str, bool] | None]] = []
         max_cols = 0
 
         # 首先计算最大列数（考虑已有的rowspan占用）
-        temp_grid = []
+        temp_grid: list[list[bool]] = []
         for _ in range(len(rows)):
             temp_grid.append([])
 
@@ -603,8 +610,8 @@ class ConfluenceToMarkdown:
                 while col_idx < len(temp_grid[row_idx]) and temp_grid[row_idx][col_idx]:
                     col_idx += 1
 
-                rowspan = int(cell.get("rowspan", 1))
-                colspan = int(cell.get("colspan", 1))
+                rowspan = int(cell.get("rowspan", 1))  # type: ignore[arg-type]
+                colspan = int(cell.get("colspan", 1))  # type: ignore[arg-type]
 
                 # 标记占用的位置
                 for r in range(rowspan):
@@ -621,7 +628,7 @@ class ConfluenceToMarkdown:
             max_cols = max(max_cols, len(temp_grid[row_idx]))
 
         # 确保所有行有相同的列数
-        for row in temp_grid:
+        for row in temp_grid:  # type: ignore[assignment]
             max_cols = max(max_cols, len(row))
 
         # 初始化grid
@@ -641,8 +648,8 @@ class ConfluenceToMarkdown:
                 if col_idx >= max_cols:
                     break
 
-                rowspan = int(cell.get("rowspan", 1))
-                colspan = int(cell.get("colspan", 1))
+                rowspan = int(cell.get("rowspan", 1))  # type: ignore[arg-type]
+                colspan = int(cell.get("colspan", 1))  # type: ignore[arg-type]
                 is_header = cell.name == "th"
 
                 # 获取单元格内容（保留内部HTML结构用于转换）
@@ -671,7 +678,7 @@ class ConfluenceToMarkdown:
         for row_idx, row_data in enumerate(grid):
             new_row = soup.new_tag("tr")
 
-            for col_idx, cell_data in enumerate(row_data):
+            for _col_idx, cell_data in enumerate(row_data):
                 if cell_data is None:
                     # 空单元格
                     cell_content = ""
@@ -679,8 +686,8 @@ class ConfluenceToMarkdown:
                 else:
                     cell_content, is_header = cell_data
 
-                    # 创建单元格
-                    tag_name = "th" if is_header else "td"
+                # 创建单元格
+                tag_name = "th" if is_header else "td"
                 new_cell = soup.new_tag(tag_name)
 
                 # 解析内容并添加
@@ -769,7 +776,9 @@ class ConfluenceToMarkdown:
             if userkey:
                 try:
                     # 获取用户信息
-                    user_dict = self.confluence.get_user_details_by_userkey(userkey)
+                    user_dict = self.confluence.get_user_details_by_userkey(  # type: ignore[no-untyped-call]
+                        userkey
+                    )
                     display_name = user_dict.get("displayName", "")
                     username = user_dict.get("username", "")
                     user_text = f"{display_name}({username})"
@@ -795,7 +804,7 @@ class ConfluenceToMarkdown:
         time_tags = soup.find_all("time")
         for time_tag in time_tags:
             datetime_value = time_tag.get("datetime")
-            if datetime_value:
+            if isinstance(datetime_value, str):
                 # 直接使用datetime值替换time标签
                 time_tag.replace_with(datetime_value)
                 LOGGER.info("Converted time tag to %s", datetime_value)
@@ -808,7 +817,7 @@ class ConfluenceToMarkdown:
             ri_attachment = ac_image.find("ri:attachment")
             if ri_attachment:
                 filename = ri_attachment.get("ri:filename")
-                if filename:
+                if isinstance(filename, str) and filename:
                     # 创建Markdown图片语法
                     # 提取图片alt文本（如果没有就使用文件名）
                     alt_text = (
@@ -830,7 +839,7 @@ class ConfluenceToMarkdown:
             ri_url = ac_image.find("ri:url")
             if ri_url:
                 image_url = ri_url.get("ri:value")
-                if image_url:
+                if isinstance(image_url, str) and image_url:
                     # 从URL中提取文件名
                     parsed_url = urlparse(image_url)
                     url_filename = unquote(parsed_url.path.split("/")[-1])
@@ -872,11 +881,14 @@ class ConfluenceToMarkdown:
 
                     if space_key:
                         # 通过页面标题和空间ID获取页面ID
-                        target_page_id = self.confluence.get_page_id(space_key, content_title)
+                        target_page_id = self.confluence.get_page_id(  # type: ignore[no-untyped-call]
+                            space_key, content_title
+                        )
 
                         if target_page_id:
                             # 创建完整的页面链接
-                            page_url = f"{self.confluence_url.rstrip('/')}/pages/viewpage.action?pageId={target_page_id}"
+                            base_url = self.confluence_url.rstrip("/")
+                            page_url = f"{base_url}/pages/viewpage.action?pageId={target_page_id}"
                             link_markdown = f"[{content_title}]({page_url})"
 
                             LOGGER.info("Converted page link: %s -> %s", content_title, page_url)
@@ -921,12 +933,7 @@ class ConfluenceToMarkdown:
                 # 使用特殊分隔符连接任务，便于后处理替换为 <br>
                 # 检查是否在表格内
                 parent_table = task_list.find_parent("table")
-                if parent_table:
-                    # 在表格内，使用特殊标记
-                    full_list_text = " ||| ".join(task_texts)
-                else:
-                    # 不在表格内，使用换行符
-                    full_list_text = "\n".join(task_texts)
+                full_list_text = " ||| ".join(task_texts) if parent_table else "\n".join(task_texts)
 
                 task_list.replace_with(full_list_text)
                 LOGGER.info("Converted task list with %s items", len(task_texts))

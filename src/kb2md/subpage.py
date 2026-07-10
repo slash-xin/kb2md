@@ -37,7 +37,7 @@ class SubpageDownloader:
         visited.add(page_id_str)
 
         try:
-            response = self.converter.confluence.get_page_child_by_type(
+            response = self.converter.confluence.get_page_child_by_type(  # type: ignore[no-untyped-call]
                 page_id, type="page", start=0, limit=500
             )
         except Exception as e:
