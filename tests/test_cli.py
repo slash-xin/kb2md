@@ -57,6 +57,13 @@ def test_parser_set_default_url():
     assert args.page_ref is None
 
 
+def test_parser_set_default_token():
+    parser = build_parser()
+    args = parser.parse_args(["--set-default-token", "secret-token"])
+    assert args.set_default_token == "secret-token"
+    assert args.page_ref is None
+
+
 def test_parser_get_default_url():
     parser = build_parser()
     args = parser.parse_args(["--get-default-url"])
@@ -84,6 +91,41 @@ def test_main_set_default_url(capsys, tmp_path, monkeypatch):
         assert main() == 0
 
     assert config.get_default_url() == "https://kb.cvte.com"
+
+
+def test_main_set_default_token(capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    with patch.object(sys, "argv", ["kb2md", "--set-default-token", "secret-token"]):
+        assert main() == 0
+
+    assert config.get_default_token() == "secret-token"
+
+
+def test_main_set_default_url_and_token_together(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    with patch.object(
+        sys,
+        "argv",
+        [
+            "kb2md",
+            "--set-default-url",
+            "https://kb.cvte.com",
+            "--set-default-token",
+            "secret-token",
+        ],
+    ):
+        assert main() == 0
+
+    assert config.get_default_url() == "https://kb.cvte.com"
+    assert config.get_default_token() == "secret-token"
 
 
 def test_main_get_default_url(capsys, tmp_path, monkeypatch):
@@ -244,7 +286,7 @@ def test_main_set_default_url_with_page_ref(tmp_path, monkeypatch, caplog):
     ):
         assert main() == 1
 
-    assert "--set-default-url cannot be used with a page reference" in caplog.text
+    assert "Config commands cannot be used with a page reference" in caplog.text
 
 
 def test_main_get_default_url_with_page_ref(tmp_path, monkeypatch, caplog):
@@ -263,7 +305,7 @@ def test_main_get_default_url_with_page_ref(tmp_path, monkeypatch, caplog):
     ):
         assert main() == 1
 
-    assert "--get-default-url cannot be used with a page reference" in caplog.text
+    assert "Config commands cannot be used with a page reference" in caplog.text
 
 
 def test_main_mutually_exclusive_subpage_flags(tmp_path, monkeypatch):
@@ -403,6 +445,33 @@ def test_main_missing_token(tmp_path, monkeypatch):
 
     with patch.object(sys, "argv", ["kb2md", "123", "--url", "https://kb.cvte.com"]):
         assert main() == 1
+
+
+@patch("kb2md.cli.ConfluenceToMarkdown")
+def test_main_uses_default_token_from_config(mock_converter, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+    config.set_default_url("https://kb.cvte.com")
+    config.set_default_token("default-token")
+
+    from kb2md.cli import main
+
+    mock_converter_instance = mock_converter.return_value
+    mock_converter_instance.confluence_to_markdown.return_value = tmp_path / "page[123].md"
+
+    output_dir = tmp_path / "out"
+    with patch.object(
+        sys,
+        "argv",
+        ["kb2md", "123", "--output-dir", str(output_dir)],
+    ):
+        assert main() == 0
+
+    mock_converter.assert_called_once_with(
+        confluence_url="https://kb.cvte.com",
+        token="default-token",
+        use_chrome_cookies=True,
+    )
 
 
 @patch("kb2md.cli.Path.mkdir")

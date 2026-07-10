@@ -10,30 +10,40 @@ pip install kb2md
 
 ## 快速开始
 
-### 1. 配置默认 URL（可选，推荐）
+### 1. 配置默认 URL 和 Token（可选，推荐）
 
 ```bash
 kb2md --set-default-url https://kb.cvte.com
+kb2md --set-default-token "你的PAT"
+```
+
+也可以同时设置：
+
+```bash
+kb2md --set-default-url https://kb.cvte.com --set-default-token "你的PAT"
 ```
 
 ### 2. 导出单个页面
 
 ```bash
-# 使用 page ID
-kb2md 514437503 --token "你的Token"
+# 使用 page ID（已设置默认 URL 和 Token 时）
+kb2md 514437503
 
 # 或使用完整 URL
-kb2md https://kb.cvte.com/pages/viewpage.action?pageId=514437503 --token "你的Token"
+kb2md https://kb.cvte.com/pages/viewpage.action?pageId=514437503
+
+# 临时指定 Token
+kb2md 514437503 --token "你的Token"
 ```
 
 ### 3. 导出子页面
 
 ```bash
 # 只导出直接子页面
-kb2md --subpage 514437503 --token "你的Token"
+kb2md --subpage 514437503
 
 # 递归导出所有子页面
-kb2md --all-subpage 514437503 --token "你的Token"
+kb2md --all-subpage 514437503
 ```
 
 ## 命令行参数
@@ -48,6 +58,7 @@ kb2md --all-subpage 514437503 --token "你的Token"
 | `--all-subpage` | 递归下载所有子页面 |
 | `--no-chrome-cookies` | 禁用 Chrome Cookie 下载附件 |
 | `--set-default-url` | 设置默认 Confluence URL |
+| `--set-default-token` | 设置默认 Confluence Token/PAT |
 | `--get-default-url` | 查看当前默认 URL |
 | `--verbose` | 开启详细日志 |
 | `--version` | 显示版本 |
@@ -81,4 +92,5 @@ pytest --cov=kb2md --cov-report=term-missing
 
 - 不要把 Token 写死在代码或命令历史中
 - 推荐通过环境变量注入 Token
-- 配置文件 `~/.kb2md/config.json` 仅保存 URL，不保存 Token
+- 使用 `--set-default-token` 时，Token 会保存在 `~/.kb2md/config.json`，该文件权限设置为仅所有者可读写（0o600）
+- 共享机器上请谨慎使用 `--set-default-token`

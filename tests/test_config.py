@@ -24,6 +24,34 @@ def test_set_and_get_default_url(temp_config_dir: Path) -> None:
     assert config.CONFIG_FILE.exists()
 
 
+def test_set_default_url_preserves_token(temp_config_dir: Path) -> None:
+    config.set_default_token("secret-token")
+    config.set_default_url("https://kb.cvte.com/")
+    assert config.get_default_token() == "secret-token"
+
+
+def test_set_default_token_preserves_url(temp_config_dir: Path) -> None:
+    config.set_default_url("https://kb.cvte.com/")
+    config.set_default_token("secret-token")
+    assert config.get_default_url() == "https://kb.cvte.com"
+
+
+def test_get_default_token_when_not_set(temp_config_dir: Path) -> None:
+    assert config.get_default_token() is None
+
+
+def test_set_and_get_default_token(temp_config_dir: Path) -> None:
+    config.set_default_token("secret-token")
+    assert config.get_default_token() == "secret-token"
+
+
+def test_config_file_has_restrictive_permissions(temp_config_dir: Path) -> None:
+    config.set_default_token("secret-token")
+    mode = config.CONFIG_FILE.stat().st_mode
+    # Owner read/write only: 0o600
+    assert mode & 0o777 == 0o600
+
+
 def test_get_default_url_with_invalid_json(
     temp_config_dir: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -40,7 +68,7 @@ def test_set_default_url_raises_on_write_error(
 
     monkeypatch.setattr(Path, "write_text", _raise)
 
-    with pytest.raises(RuntimeError, match="Could not save default URL"):
+    with pytest.raises(RuntimeError, match="Could not save configuration"):
         config.set_default_url("https://kb.cvte.com")
 
 
@@ -67,3 +95,27 @@ def test_resolve_url_falls_back_to_config(temp_config_dir: Path) -> None:
 def test_resolve_url_raises_when_missing(temp_config_dir: Path) -> None:
     with pytest.raises(ValueError, match="No Confluence URL provided"):
         config.resolve_url(None, None)
+
+
+def test_resolve_token_priority_cli(temp_config_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config.set_default_token("default-token")
+    monkeypatch.delenv("CONFLUENCE_TOKEN", raising=False)
+    resolved = config.resolve_token("cli-token", None)
+    assert resolved == "cli-token"
+
+
+def test_resolve_token_priority_env(temp_config_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config.set_default_token("default-token")
+    monkeypatch.setenv("CONFLUENCE_TOKEN", "env-token")
+    resolved = config.resolve_token(None, os.environ.get("CONFLUENCE_TOKEN"))
+    assert resolved == "env-token"
+
+
+def test_resolve_token_falls_back_to_config(temp_config_dir: Path) -> None:
+    config.set_default_token("default-token")
+    resolved = config.resolve_token(None, None)
+    assert resolved == "default-token"
+
+
+def test_resolve_token_returns_none_when_missing(temp_config_dir: Path) -> None:
+    assert config.resolve_token(None, None) is None

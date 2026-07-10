@@ -61,6 +61,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Set the default Confluence URL and save it for future runs",
     )
     parser.add_argument(
+        "--set-default-token",
+        dest="set_default_token",
+        metavar="TOKEN",
+        help="Set the default Confluence token/PAT and save it for future runs",
+    )
+    parser.add_argument(
         "--get-default-url",
         action="store_true",
         dest="get_default_url",
@@ -79,28 +85,33 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _handle_default_url_args(args: argparse.Namespace) -> int | None:
-    """Handle --set-default-url and --get-default-url; return exit code or None."""
+def _handle_default_config_args(args: argparse.Namespace) -> int | None:
+    """Handle config commands; return exit code or None."""
+    config_commands = [args.set_default_url, args.set_default_token, args.get_default_url]
+    if not any(config_commands):
+        return None
+
+    if args.page_ref:
+        LOGGER.error("Config commands cannot be used with a page reference.")
+        return 1
+
     if args.set_default_url:
-        if args.page_ref:
-            LOGGER.error("--set-default-url cannot be used with a page reference.")
-            return 1
         config.set_default_url(args.set_default_url)
         print(f"Default URL set to: {config.get_default_url()}")
-        return 0
+
+    if args.set_default_token:
+        config.set_default_token(args.set_default_token)
+        print("Default token saved.")
 
     if args.get_default_url:
-        if args.page_ref:
-            LOGGER.error("--get-default-url cannot be used with a page reference.")
-            return 1
         default_url = config.get_default_url()
         if default_url:
             print(default_url)
-            return 0
-        print("No default URL configured.", file=sys.stderr)
-        return 1
+        else:
+            print("No default URL configured.", file=sys.stderr)
+            return 1
 
-    return None
+    return 0
 
 
 def _validate_args(args: argparse.Namespace) -> int | None:
@@ -132,10 +143,6 @@ def _resolve_conversion_inputs(args: argparse.Namespace) -> tuple[str, int] | in
         LOGGER.error("%s", e)
         return 1
 
-    if not args.token:
-        LOGGER.error("Missing Confluence token. Use --token or set CONFLUENCE_TOKEN.")
-        return 1
-
     try:
         page_id = int(page_id_str)
     except ValueError:
@@ -148,6 +155,7 @@ def _resolve_conversion_inputs(args: argparse.Namespace) -> tuple[str, int] | in
 def _run_conversion(
     confluence_url: str,
     page_id: int,
+    token: str,
     args: argparse.Namespace,
 ) -> int:
     """Run the main conversion and optional subpage download."""
@@ -155,7 +163,7 @@ def _run_conversion(
         output_dir = Path(args.output_dir)
         converter = ConfluenceToMarkdown(
             confluence_url=confluence_url,
-            token=args.token,
+            token=token,
             use_chrome_cookies=not args.no_chrome_cookies,
         )
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -182,7 +190,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         format="%(asctime)s [%(levelname)s] %(message)s",
     )
 
-    if (result := _handle_default_url_args(args)) is not None:
+    if (result := _handle_default_config_args(args)) is not None:
         return result
 
     if (result := _validate_args(args)) is not None:
@@ -193,7 +201,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return resolved
     confluence_url, page_id = resolved
 
-    return _run_conversion(confluence_url, page_id, args)
+    token = config.resolve_token(args.token, os.getenv("CONFLUENCE_TOKEN"))
+    if not token:
+        LOGGER.error("Missing Confluence token.")
+        return 1
+
+    return _run_conversion(confluence_url, page_id, token, args)
 
 
 if __name__ == "__main__":
