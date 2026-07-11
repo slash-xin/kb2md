@@ -8,7 +8,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from kb2md import __version__, config, utils
+from kb2md import __version__, config, updater, utils
 from kb2md.converter import ConfluenceToMarkdown
 from kb2md.subpage import SubpageDownloader
 
@@ -32,7 +32,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "page_ref",
         nargs="?",
-        help="Confluence page ID or URL",
+        help="Confluence page ID, URL, or 'update' to upgrade kb2md",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="With 'update', only check for a newer version without installing",
     )
     parser.add_argument(
         "--url",
@@ -101,14 +106,31 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _handle_default_config_args(args: argparse.Namespace) -> int | None:
-    """Handle config commands; return exit code or None."""
-    has_config_command = (
+def _is_config_command(args: argparse.Namespace) -> bool:
+    """Return True if the user invoked a config-only command."""
+    return (
         args.set_default_url is not None
         or args.set_default_token is not None
         or args.get_default_url
     )
-    if not has_config_command:
+
+
+def _handle_update_command(args: argparse.Namespace, checker: updater.UpdateChecker) -> int:
+    """Handle the 'update' pseudo-command; return exit code."""
+    if args.check:
+        checker.check_now()
+        available = checker.get_available_update()
+        if available:
+            print(updater.format_update_message(available, __version__))
+        else:
+            print(f"kb2md is up to date ({__version__}).")
+        return 0
+    return updater.run_upgrade()
+
+
+def _handle_default_config_args(args: argparse.Namespace) -> int | None:
+    """Handle config commands; return exit code or None."""
+    if not _is_config_command(args):
         return None
 
     if args.page_ref:
@@ -142,6 +164,10 @@ def _validate_args(args: argparse.Namespace) -> int | None:
     """Validate positional/mutually-exclusive arguments; return exit code or None."""
     # Using LOGGER.error instead of parser.error because ArgumentParser.error()
     # raises SystemExit, making return-code assertions in unit tests harder.
+    if args.check and args.page_ref != "update":
+        LOGGER.error("--check can only be used with the 'update' command.")
+        return 1
+
     if not args.page_ref:
         LOGGER.error("Missing page reference. Provide a page ID or URL.")
         return 1
@@ -224,6 +250,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         format="%(asctime)s [%(levelname)s] %(message)s",
     )
 
+    checker = updater.UpdateChecker()
+
+    if args.page_ref == "update":
+        return _handle_update_command(args, checker)
+
+    # Start a background version check for normal commands so the user can be
+    # notified after the main work finishes. Config-only commands are excluded
+    # because they return immediately.
+    if not _is_config_command(args) and checker.should_check():
+        checker.check_in_background()
+
     if (result := _handle_default_config_args(args)) is not None:
         return result
 
@@ -245,7 +282,15 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     _warn_if_windows_without_cookie(args)
 
-    return _run_conversion(confluence_url, page_id, token, args)
+    result = _run_conversion(confluence_url, page_id, token, args)
+
+    if (available := checker.get_available_update()) is not None:
+        print(
+            updater.format_update_message(available, __version__),
+            file=sys.stderr,
+        )
+
+    return result
 
 
 if __name__ == "__main__":

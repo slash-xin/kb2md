@@ -111,3 +111,43 @@ def resolve_token(cli_token: str | None, env_token: str | None) -> str | None:
     if env_token:
         return env_token
     return get_default_token()
+
+
+def get_last_version_check() -> float | None:
+    """Return the timestamp of the last background version check, or None."""
+    value = _load_config().get("last_version_check")
+    return float(value) if isinstance(value, (int, float)) else None
+
+
+def set_last_version_check(timestamp: float) -> None:
+    """Save ``timestamp`` as the last background version check time."""
+    data = _load_config()
+    data["last_version_check"] = timestamp
+    _save_config(data)
+
+
+def get_cached_latest_version() -> str | None:
+    """Return the latest version cached from PyPI, or None."""
+    version = _load_config().get("latest_version")
+    return version if version else None
+
+
+def set_cached_latest_version(version: str | None) -> None:
+    """Cache ``version`` as the latest version available on PyPI."""
+    data = _load_config()
+    if version:
+        data["latest_version"] = version
+    else:
+        data.pop("latest_version", None)
+    _save_config(data)
+
+
+def set_version_check_result(version: str | None, timestamp: float) -> None:
+    """Atomically cache ``version`` and ``timestamp`` in a single write."""
+    data = _load_config()
+    if version:
+        data["latest_version"] = version
+    else:
+        data.pop("latest_version", None)
+    data["last_version_check"] = timestamp
+    _save_config(data)

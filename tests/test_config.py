@@ -135,3 +135,22 @@ def test_resolve_token_falls_back_to_config(temp_config_dir: Path) -> None:
 
 def test_resolve_token_returns_none_when_missing(temp_config_dir: Path) -> None:
     assert config.resolve_token(None, None) is None
+
+
+def test_set_cached_latest_version_clears_existing_version(temp_config_dir: Path) -> None:
+    config.set_cached_latest_version("0.3.0")
+    config.set_cached_latest_version(None)
+    assert config.get_cached_latest_version() is None
+
+
+def test_set_version_check_result_caches_both_fields(temp_config_dir: Path) -> None:
+    config.set_version_check_result("0.3.0", 1234567890.0)
+    assert config.get_cached_latest_version() == "0.3.0"
+    assert config.get_last_version_check() == 1234567890.0
+
+
+def test_set_version_check_result_clears_version_when_none(temp_config_dir: Path) -> None:
+    config.set_cached_latest_version("0.3.0")
+    config.set_version_check_result(None, 1234567890.0)
+    assert config.get_cached_latest_version() is None
+    assert config.get_last_version_check() == 1234567890.0

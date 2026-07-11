@@ -790,3 +790,177 @@ def test_main_no_warning_when_chrome_cookies_disabled(
         )
 
     assert "kb2md can only auto-load Chrome cookies on macOS" not in caplog.text
+
+
+def test_parser_accepts_update():
+    parser = build_parser()
+    args = parser.parse_args(["update"])
+    assert args.page_ref == "update"
+
+
+def test_parser_accepts_update_check():
+    parser = build_parser()
+    args = parser.parse_args(["update", "--check"])
+    assert args.page_ref == "update"
+    assert args.check is True
+
+
+@patch("kb2md.cli.updater.run_upgrade")
+def test_main_update_runs_upgrade(mock_run_upgrade, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+    mock_run_upgrade.return_value = 0
+
+    from kb2md.cli import main
+
+    assert main(["update"]) == 0
+    mock_run_upgrade.assert_called_once()
+
+
+@patch("kb2md.cli.updater.UpdateChecker")
+def test_main_update_check_shows_available_update(
+    mock_checker_class, tmp_path, monkeypatch, capsys
+):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    mock_checker = mock_checker_class.return_value
+    mock_checker.get_available_update.return_value = "0.3.0"
+
+    from kb2md.cli import main
+
+    assert main(["update", "--check"]) == 0
+    mock_checker.check_now.assert_called_once()
+
+    captured = capsys.readouterr()
+    assert "0.3.0" in captured.out
+    assert "kb2md update" in captured.out
+
+
+@patch("kb2md.cli.updater.UpdateChecker")
+def test_main_update_check_shows_up_to_date(mock_checker_class, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    mock_checker = mock_checker_class.return_value
+    mock_checker.get_available_update.return_value = None
+
+    from kb2md.cli import main
+
+    assert main(["update", "--check"]) == 0
+    mock_checker.check_now.assert_called_once()
+
+    captured = capsys.readouterr()
+    assert "up to date" in captured.out
+
+
+@patch("kb2md.cli.updater.UpdateChecker")
+@patch("kb2md.cli.ConfluenceToMarkdown")
+def test_main_starts_background_check(mock_converter, mock_checker_class, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    mock_converter_instance = mock_converter.return_value
+    mock_converter_instance.confluence_to_markdown.return_value = tmp_path / "page[123].md"
+
+    mock_checker = mock_checker_class.return_value
+    mock_checker.should_check.return_value = True
+    mock_checker.get_available_update.return_value = None
+
+    from kb2md.cli import main
+
+    assert (
+        main(
+            [
+                "123",
+                "--url",
+                "https://kb.cvte.com",
+                "--token",
+                "tok",
+                "--output-dir",
+                str(tmp_path / "out"),
+            ]
+        )
+        == 0
+    )
+
+    mock_checker.check_in_background.assert_called_once()
+
+
+@patch("kb2md.cli.updater.UpdateChecker")
+@patch("kb2md.cli.ConfluenceToMarkdown")
+def test_main_prints_update_notification(
+    mock_converter, mock_checker_class, tmp_path, monkeypatch, capsys
+):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    mock_converter_instance = mock_converter.return_value
+    mock_converter_instance.confluence_to_markdown.return_value = tmp_path / "page[123].md"
+
+    mock_checker = mock_checker_class.return_value
+    mock_checker.should_check.return_value = False
+    mock_checker.get_available_update.return_value = "0.3.0"
+
+    from kb2md.cli import main
+
+    assert (
+        main(
+            [
+                "123",
+                "--url",
+                "https://kb.cvte.com",
+                "--token",
+                "tok",
+                "--output-dir",
+                str(tmp_path / "out"),
+            ]
+        )
+        == 0
+    )
+
+    captured = capsys.readouterr()
+    assert "0.3.0" in captured.err
+    assert "kb2md update" in captured.err
+
+
+@patch("kb2md.cli.updater.UpdateChecker")
+def test_main_update_does_not_start_background_check(mock_checker_class, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    mock_checker = mock_checker_class.return_value
+
+    from kb2md.cli import main
+
+    with patch("kb2md.cli.updater.run_upgrade", return_value=0):
+        assert main(["update"]) == 0
+
+    mock_checker.check_in_background.assert_not_called()
+
+
+@patch("kb2md.cli.updater.UpdateChecker")
+def test_main_config_command_does_not_start_background_check(
+    mock_checker_class, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    mock_checker = mock_checker_class.return_value
+
+    from kb2md.cli import main
+
+    assert main(["--set-default-url", "https://kb.cvte.com"]) == 0
+    mock_checker.check_in_background.assert_not_called()
+
+
+def test_main_check_without_update_returns_error(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+
+    from kb2md.cli import main
+
+    with caplog.at_level("ERROR", logger="kb2md.cli"):
+        assert main(["123", "--check", "--url", "https://kb.cvte.com", "--token", "tok"]) == 1
+
+    assert "--check can only be used with the 'update' command" in caplog.text

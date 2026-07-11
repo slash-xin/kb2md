@@ -46,11 +46,31 @@ kb2md --subpage 514437503
 kb2md --all-subpage 514437503
 ```
 
+## 升级
+
+```bash
+# 直接升级到最新版本
+kb2md update
+
+# 仅检查是否有新版本，不执行安装
+kb2md update --check
+```
+
+执行其他命令时，`kb2md` 会在后台自动检查 PyPI 是否有新版本。如果检测到有更新，会在命令结束后提示：
+
+```text
+A new version of kb2md is available: 0.3.0 (current 0.2.0). Run `kb2md update` to upgrade.
+```
+
+后台检查默认每 24 小时最多执行一次，结果缓存在 `~/.kb2md/config.json` 中。
+
+> **注意**：`kb2md update` 通过 `pip install --upgrade kb2md` 升级。如果你是通过 pipx、系统包管理器或只读环境安装的，可能需要使用对应的管理器手动升级。
+
 ## 命令行参数
 
 | 参数 | 说明 |
 |------|------|
-| `page_ref` | 页面 ID 或 Confluence URL |
+| `page_ref` | 页面 ID、Confluence URL，或 `update` 升级命令 |
 | `--url` | Confluence base URL（临时覆盖默认值） |
 | `--token` | Confluence Personal Access Token |
 | `--output-dir` | 输出目录，默认 `./output` |
@@ -63,6 +83,7 @@ kb2md --all-subpage 514437503
 | `--get-default-url` | 查看当前默认 URL |
 | `--verbose` | 开启详细日志 |
 | `--version` | 显示版本 |
+| `--check` | 与 `update` 一起使用时只检查新版本，不安装 |
 
 ## 输出结构
 
